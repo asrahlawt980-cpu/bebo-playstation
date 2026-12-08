@@ -130,7 +130,7 @@ export default function App() {
     let alive = true;
     setDeviceLoading(true);
     setDeviceError("");
-    supabase.from("devices").select("id,name,hourly_rate,status").order("name")
+    Promise.resolve(supabase.from("devices").select("id,name,hourly_rate,status").order("name"))
       .then(({data,error}) => {
         if (!alive) return;
         if (error) setDeviceError("تعذر تحميل الأجهزة. تأكد من تنفيذ إعداد قاعدة البيانات.");
