@@ -234,3 +234,5 @@ footer {
     font-size: 29px;
   }
 }
+
+.error-message{margin-top:14px;padding:10px 12px;border:1px solid #713b49;background:#351923;color:#ffb7c4;border-radius:10px;font-size:12px}.login-button:disabled{opacity:.65;cursor:wait;transform:none}
