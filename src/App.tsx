@@ -16,6 +16,11 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [activeSection, setActiveSection] = useState("الرئيسية");
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [devices, setDevices] = useState<{id:string;name:string;hourly_rate:number;status:string}[]>([]);
+  const [deviceLoading, setDeviceLoading] = useState(false);
+  const [deviceError, setDeviceError] = useState("");
+  const [savingDevice, setSavingDevice] = useState<string | null>(null);
+  const [devicePrices, setDevicePrices] = useState<Record<string,string>>({});
 
   useEffect(() => {
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
@@ -91,6 +96,41 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    if (!profile || activeSection !== "الأجهزة") return;
+    let alive = true;
+    setDeviceLoading(true);
+    setDeviceError("");
+    supabase.from("devices").select("id,name,hourly_rate,status").order("name")
+      .then(({data,error}) => {
+        if (!alive) return;
+        if (error) setDeviceError("تعذر تحميل الأجهزة. تأكد من تنفيذ إعداد قاعدة البيانات.");
+        else {
+          const rows = data || [];
+          setDevices(rows);
+          setDevicePrices(Object.fromEntries(rows.map((d:any)=>[d.id,String(d.hourly_rate)])));
+        }
+      }).finally(()=>{if(alive)setDeviceLoading(false);});
+    return ()=>{alive=false;};
+  }, [profile, activeSection]);
+
+  async function saveDevice(deviceId:string) {
+    const value = Number(devicePrices[deviceId]);
+    if (!Number.isFinite(value) || value < 1) { setDeviceError("اكتب سعرًا صحيحًا أكبر من صفر."); return; }
+    setSavingDevice(deviceId); setDeviceError("");
+    const {data,error} = await supabase.from("devices").update({hourly_rate:value}).eq("id",deviceId).select("id,name,hourly_rate,status").single();
+    if (error) setDeviceError("تعذر حفظ السعر. حاول مرة أخرى.");
+    else setDevices(old=>old.map(d=>d.id===deviceId?data:d));
+    setSavingDevice(null);
+  }
+
+  async function changeDeviceStatus(deviceId:string,status:string) {
+    setDeviceError("");
+    const {data,error} = await supabase.from("devices").update({status}).eq("id",deviceId).select("id,name,hourly_rate,status").single();
+    if(error) setDeviceError("تعذر تحديث حالة الجهاز.");
+    else setDevices(old=>old.map(d=>d.id===deviceId?data:d));
+  }
+
   async function logout() {
     await supabase.auth.signOut();
     setProfile(null);
@@ -121,7 +161,16 @@ export default function App() {
           </div>
           <div className="section-heading"><div><h2>الوصول السريع</h2><p>اختار القسم اللي عايز تشتغل عليه</p></div></div>
           <div className="quick-grid">{sections.slice(1).map(item=>{const Icon=item.icon;return <button className="quick-card" key={item.name} onClick={()=>setActiveSection(item.name)}><Icon size={23}/><b>{item.name}</b><small>فتح القسم ←</small></button>;})}</div>
-        </>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
+        </>:activeSection==="الأجهزة"?<div className="devices-section">
+          <div className="devices-intro"><div><h2>إدارة الأجهزة</h2><p>7 أجهزة مسجلة — السعر الافتراضي 80 جنيه للساعة، ويمكنك تعديل سعر كل جهاز.</p></div><span>{devices.length} / 7 أجهزة</span></div>
+          {deviceError && <div className="device-error" role="alert">{deviceError}</div>}
+          {deviceLoading?<div className="devices-loading">جاري تحميل الأجهزة...</div>:<div className="devices-grid">{devices.map(device=><article className="device-card" key={device.id}>
+            <div className="device-card-head"><div className="device-icon"><Monitor/></div><span className={device.status==="available"?"device-status available":device.status==="maintenance"?"device-status maintenance":"device-status busy"}>{device.status==="available"?"متاح":device.status==="maintenance"?"صيانة":"مشغول"}</span></div>
+            <h3>{device.name}</h3><p>سعر الساعة</p>
+            <div className="device-price-edit"><input type="number" min="1" value={devicePrices[device.id]??String(device.hourly_rate)} onChange={e=>setDevicePrices(old=>({...old,[device.id]:e.target.value}))}/><b>جنيه</b><button disabled={savingDevice===device.id} onClick={()=>saveDevice(device.id)}>{savingDevice===device.id?"حفظ...":"حفظ السعر"}</button></div>
+            <label className="device-status-label">حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="busy">مشغول</option><option value="maintenance">صيانة</option></select>
+          </article>)}</div>}
+        </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
       </section>
     </main>;
