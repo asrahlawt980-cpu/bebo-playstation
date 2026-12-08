@@ -8,7 +8,7 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [profile, setProfile] = useState<{full_name:string; role:string} | null>(null);
+  const [profile, setProfile] = useState<{full_name:string; role:string} | null>(() => { try { const saved = localStorage.getItem("bebo_profile"); return saved ? JSON.parse(saved) : null; } catch { return null; } });
   const [resetMode, setResetMode] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
@@ -27,10 +27,7 @@ export default function App() {
     async function restoreLogin() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        if (!alive || !session) {
-          if (!session) localStorage.removeItem("bebo_profile");
-          return;
-        }
+        if (!alive || !session) return;
         const saved = localStorage.getItem("bebo_profile");
         if (saved) {
           const parsed = JSON.parse(saved);
@@ -46,7 +43,7 @@ export default function App() {
           localStorage.setItem("bebo_profile", JSON.stringify(data));
         }
       } catch {
-        localStorage.removeItem("bebo_profile");
+        // Keep the locally restored profile; transient auth initialization must not log the user out.
       }
     }
     restoreLogin();
