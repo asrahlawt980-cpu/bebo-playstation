@@ -23,6 +23,37 @@ export default function App() {
   const [devicePrices, setDevicePrices] = useState<Record<string,string>>({});
 
   useEffect(() => {
+    let alive = true;
+    async function restoreLogin() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!alive || !session) {
+          if (!session) localStorage.removeItem("bebo_profile");
+          return;
+        }
+        const saved = localStorage.getItem("bebo_profile");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed.full_name === "string" && typeof parsed.role === "string") {
+            setProfile(parsed);
+            return;
+          }
+        }
+        const { data } = await supabase.from("profiles")
+          .select("full_name,role").eq("id", session.user.id).maybeSingle();
+        if (alive && data) {
+          setProfile(data);
+          localStorage.setItem("bebo_profile", JSON.stringify(data));
+        }
+      } catch {
+        localStorage.removeItem("bebo_profile");
+      }
+    }
+    restoreLogin();
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
         setRecoveryMode(true);
@@ -50,6 +81,7 @@ export default function App() {
       const { error: sessionError } = await supabase.auth.setSession(data.session);
       if (sessionError) throw sessionError;
       setProfile(data.profile);
+      localStorage.setItem("bebo_profile", JSON.stringify(data.profile));
       setPassword("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "حدث خطأ أثناء تسجيل الدخول.");
@@ -133,6 +165,7 @@ export default function App() {
 
   async function logout() {
     await supabase.auth.signOut();
+    localStorage.removeItem("bebo_profile");
     setProfile(null);
     setUsername("");
     setPassword("");
