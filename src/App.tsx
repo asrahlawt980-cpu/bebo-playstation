@@ -15,7 +15,7 @@ export default function App() {
     setError("");
     setLoading(true);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("username-login", {
+      const { data, error: invokeError } = await supabase.functions.invoke("quick-function", {
         body: { username: username.trim().toLowerCase(), password }
       });
       if (invokeError) throw new Error("خدمة تسجيل الدخول غير منشورة أو تعذر الاتصال بها.");
