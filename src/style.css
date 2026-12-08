@@ -236,3 +236,28 @@ footer {
 }
 
 .error-message{margin-top:14px;padding:10px 12px;border:1px solid #713b49;background:#351923;color:#ffb7c4;border-radius:10px;font-size:12px}.login-button:disabled{opacity:.65;cursor:wait;transform:none}
+
+
+.text-button {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #55b2ff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.text-button:hover { color: #9bd3ff; text-decoration: underline; }
+.success-message {
+  margin-top: 14px;
+  padding: 11px 12px;
+  border: 1px solid #23684d;
+  background: #102b22;
+  color: #9ce5bf;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.8;
+}
