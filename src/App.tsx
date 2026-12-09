@@ -285,7 +285,7 @@ export default function App() {
       const {data,error} = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).limit(200);
       if (!alive) return;
       if (error) {
-        setExpensesError("تعذر تحميل المصروفات. نفّذ إعداد قسم المصروفات من ملف SQL أولًا.");
+        setExpensesError("تعذر تحميل المصروفات: " + error.message + (error.code ? " (كود: " + error.code + ")" : "") + (error.hint ? " — " + error.hint : ""));
         setExpenses([]);
       } else setExpenses(data || []);
       setExpensesLoading(false);
