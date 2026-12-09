@@ -576,10 +576,11 @@ export default function App() {
       const total=(type:string)=>moves.filter((m:any)=>m.movement_type===type).reduce((sum:number,m:any)=>sum+Number(m.quantity),0);
       const opening=total("opening"), additions=total("addition"), sold=total("sale"), roomSold=total("room_sale");
       const returned=total("sale_return")+total("room_return");
-      const expected=opening+additions+returned-sold-roomSold;
+      const expectedRaw=opening+additions+returned-sold-roomSold;
+      const expected=Math.max(0,expectedRaw);
       const counted=fridgeStocktakeItems.find((x:any)=>x.item_id===item.id);
       const actual=counted?Number(counted.actual_quantity):null;
-      return {item,opening,additions,sold,roomSold,returned,expected,actual,difference:actual===null?null:expected-actual};
+      return {item,opening,additions,sold,roomSold,returned,expected,expectedRaw,actual,difference:actual===null||expectedRaw<0?null:expected-actual};
     });
     return <main className="dashboard" dir="rtl">
       <aside className={mobileMenu?"sidebar sidebar-open":"sidebar"}>
@@ -709,7 +710,7 @@ export default function App() {
               <tbody>{fridgeReportRows.map((row:any)=><tr key={row.item.id}>
                 <td>{row.item.name}</td><td>{row.opening}</td><td>{row.additions}</td><td>{row.sold}</td><td>{row.roomSold}</td><td>{row.returned}</td><td className="fridge-expected">{row.expected}</td>
                 <td>{row.actual===null?"—":row.actual}</td>
-                <td className={row.difference===null?"":row.difference>0?"fridge-shortage":row.difference<0?"fridge-surplus":"fridge-match"}>{row.difference===null?"لم يتم الجرد":row.difference>0?"عجز "+row.difference:row.difference<0?"زيادة "+Math.abs(row.difference):"مطابق"}</td>
+                <td className={row.expectedRaw<0?"fridge-shortage":row.difference===null?"":row.difference>0?"fridge-shortage":row.difference<0?"fridge-surplus":"fridge-match"}>{row.expectedRaw<0?"راجع رصيد البداية":row.difference===null?"لم يتم الجرد":row.difference>0?"عجز "+row.difference:row.difference<0?"زيادة "+Math.abs(row.difference):"مطابق"}</td>
               </tr>)}</tbody>
             </table></div>}
           </section>
