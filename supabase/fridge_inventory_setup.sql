@@ -203,7 +203,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $backfill$
 begin
   if new.product_id is not null then
     insert into public.fridge_stock_movements
@@ -227,7 +227,7 @@ begin
   end if;
   return new;
 end;
-$;
+$backfill$;
 
 drop trigger if exists fridge_backfill_item on public.fridge_inventory_items;
 create trigger fridge_backfill_item
