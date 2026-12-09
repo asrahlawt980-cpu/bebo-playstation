@@ -393,3 +393,35 @@ footer {
 .sales-table tbody tr:hover{background:#132237}
 .sales-table .sales-total-cell{color:#8ce1b5;font-weight:800}
 @media(max-width:650px){.sales-summary-grid{grid-template-columns:1fr}.sales-summary-card{padding:12px}.sales-summary-card strong{font-size:18px}.sales-form-grid{grid-template-columns:1fr}.sales-notes-field{grid-column:auto}.sales-form-footer{align-items:stretch;flex-direction:column}.sales-form-footer button{width:100%}.sales-entry-panel,.sales-history-panel{padding:13px}}
+
+
+
+/* Fridge stock ledger and monthly stocktake */
+.fridge-section{display:grid;gap:16px}
+.fridge-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 16px;background:#0e1b2b;border:1px solid #263d56;border-radius:12px}
+.fridge-toolbar label{display:flex;align-items:center;gap:9px;color:#b8c9dc;font-size:12px;font-weight:700}
+.fridge-toolbar input{padding:8px 10px;background:#080f1a;border:1px solid #2a3e56;border-radius:8px;color:#eaf3ff;font:inherit}
+.fridge-toolbar>span,.fridge-note{font-size:10px;color:#8298b0}
+.fridge-panel{padding:17px;background:#0e1826;border:1px solid #203148;border-radius:15px;min-width:0}
+.fridge-add-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fridge-add-grid input,.fridge-add-grid select{width:100%;min-width:0;padding:11px 12px;background:#080f1a;border:1px solid #2a3e56;border-radius:9px;color:#eaf3ff;font:inherit;font-size:12px}
+.fridge-add-grid button,.fridge-save-count{padding:11px 15px;border:1px solid #2775a7;border-radius:9px;background:#0d3b5f;color:#d5edff;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.fridge-add-grid button:disabled,.fridge-save-count:disabled{opacity:.6;cursor:wait}
+.fridge-note{display:block;margin-top:10px;line-height:1.7}
+.fridge-table{min-width:900px}
+.fridge-expected{color:#8ce1b5!important;font-weight:900}
+.fridge-shortage{color:#ff8e8e!important;font-weight:900}
+.fridge-surplus{color:#78c9ff!important;font-weight:900}
+.fridge-match{color:#8ce1b5!important;font-weight:900}
+.fridge-count-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fridge-count-grid label{display:grid;gap:7px;padding:10px;background:#0a1421;border:1px solid #26384d;border-radius:9px;color:#b9cbe0;font-size:11px}
+.fridge-count-grid input{width:100%;min-width:0;padding:9px;background:#080f1a;border:1px solid #2a3e56;border-radius:8px;color:#eaf3ff;font:inherit}
+.fridge-save-count{margin-top:14px;min-width:220px}
+@media(max-width:650px){
+ .fridge-toolbar{align-items:stretch;flex-direction:column}
+ .fridge-toolbar label{justify-content:space-between}
+ .fridge-add-grid{grid-template-columns:1fr}
+ .fridge-count-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fridge-save-count{width:100%}
+}
+@media(max-width:380px){.fridge-count-grid{grid-template-columns:1fr}}
