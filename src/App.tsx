@@ -140,7 +140,9 @@ export default function App() {
         else {
           const rows = data || [];
           setDevices(rows);
-          setDevicePrices(Object.fromEntries(rows.map((d:any)=>[d.id,String(d.hourly_rate)])));\n          setSessionMode(Object.fromEntries(rows.map((d:any)=>[d.id,"open"])));\n          setSessionMinutes(Object.fromEntries(rows.map((d:any)=>[d.id,"60"])));
+          setDevicePrices(Object.fromEntries(rows.map((d:any)=>[d.id,String(d.hourly_rate)])));
+          setSessionMode(Object.fromEntries(rows.map((d:any)=>[d.id,"open"])));
+          setSessionMinutes(Object.fromEntries(rows.map((d:any)=>[d.id,"60"])));
         }
       }).finally(()=>{if(alive)setDeviceLoading(false);});
     return ()=>{alive=false;};
