@@ -195,12 +195,11 @@ export default function App() {
             supabase.from("device_sessions").select("*").is("ended_at", null),
             supabase.from("bebo_menu").select("id,category_ar,name_ar,price,is_active").eq("is_active",true).order("category_ar").order("name_ar")
           ]);
-          const dependencyErrors = [
-            ["الجلسات المفتوحة", sessionsResult.error],
-            ["منيو بيبو", menuResult.error]
-          ].filter(([, err]) => err);
+          const dependencyErrors: { name: string; error: any }[] = [];
+          if (sessionsResult.error) dependencyErrors.push({ name: "الجلسات المفتوحة", error: sessionsResult.error });
+          if (menuResult.error) dependencyErrors.push({ name: "منيو بيبو", error: menuResult.error });
           if (dependencyErrors.length) {
-            setDeviceError("تم تحميل الأجهزة، لكن تعذر تحميل: " + dependencyErrors.map(([name, err]) => name + ": " + err.message + (err.code ? " (كود: " + err.code + ")" : "")).join(" | "));
+            setDeviceError("تم تحميل الأجهزة، لكن تعذر تحميل: " + dependencyErrors.map(({ name, error }) => name + ": " + error.message + (error.code ? " (كود: " + error.code + ")" : "")).join(" | "));
           }
           const sessionRows = sessionsResult.data || [];
           const sessionMap = Object.fromEntries(sessionRows.map((x:any)=>[x.device_id,x]));
