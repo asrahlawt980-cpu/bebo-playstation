@@ -24,6 +24,17 @@ export default function App() {
   const [sessionMode, setSessionMode] = useState<Record<string,"open"|"timed">>({});
   const [sessionMinutes, setSessionMinutes] = useState<Record<string,string>>({});
   const [clockNow, setClockNow] = useState(Date.now());
+  const [menuItems, setMenuItems] = useState<{id:string;category_ar:string;name_ar:string;price:number;is_active:boolean}[]>([]);
+  const [activeSessions, setActiveSessions] = useState<Record<string,any>>({});
+  const [sessionOrders, setSessionOrders] = useState<Record<string,any[]>>({});
+  const [selectedDrinks, setSelectedDrinks] = useState<Record<string,string>>({});
+  const [menuPrices, setMenuPrices] = useState<Record<string,string>>({});
+  const isAdmin = profile?.role === "owner" || profile?.role === "admin";
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -143,6 +154,21 @@ export default function App() {
           setDevicePrices(Object.fromEntries(rows.map((d:any)=>[d.id,String(d.hourly_rate)])));
           setSessionMode(Object.fromEntries(rows.map((d:any)=>[d.id,"open"])));
           setSessionMinutes(Object.fromEntries(rows.map((d:any)=>[d.id,"60"])));
+          const [{data: sessions}, {data: menu}] = await Promise.all([
+            supabase.from("device_sessions").select("*").is("ended_at", null),
+            supabase.from("bebo_menu").select("id,category_ar,name_ar,price,is_active").eq("is_active",true).order("category_ar").order("name_ar")
+          ]);
+          const sessionRows = sessions || [];
+          const sessionMap = Object.fromEntries(sessionRows.map((x:any)=>[x.device_id,x]));
+          setActiveSessions(sessionMap);
+          setMenuItems(menu || []);
+          setMenuPrices(Object.fromEntries((menu || []).map((x:any)=>[x.id,String(x.price)])));
+          if (sessionRows.length) {
+            const {data: orders} = await supabase.from("session_orders").select("*").in("session_id",sessionRows.map((x:any)=>x.id)).order("created_at");
+            const grouped:Record<string,any[]> = {};
+            (orders || []).forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
+            setSessionOrders(grouped);
+          }
         }
       }).finally(()=>{if(alive)setDeviceLoading(false);});
     return ()=>{alive=false;};
@@ -174,15 +200,66 @@ export default function App() {
     const started = new Date().toISOString();
     const ends = mode === "timed" ? new Date(Date.now() + minutes * 60000).toISOString() : null;
     setDeviceError("");
+    const {data:userData} = await supabase.auth.getUser();
+    const {data: session, error: sessionError} = await supabase.from("device_sessions").insert({
+      device_id:device.id, device_name:device.name, hourly_rate:device.hourly_rate,
+      session_mode:mode, started_at:started, planned_end_at:ends, created_by:userData.user?.id
+    }).select("*").single();
+    if(sessionError || !session) { setDeviceError("تعذر إنشاء سجل الجلسة. تأكد من تنفيذ تحديث قاعدة البيانات."); return; }
     const {data,error} = await supabase.from("devices").update({status:"busy",session_started_at:started,session_mode:mode,session_end_at:ends}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(error) setDeviceError("تعذر بدء الجلسة. تأكد من تنفيذ تحديث قاعدة البيانات.");
-    else setDevices(old=>old.map(d=>d.id===device.id?data:d));
+    if(error) {
+      await supabase.from("device_sessions").delete().eq("id",session.id);
+      setDeviceError("تعذر بدء الجلسة على الجهاز.");
+    } else {
+      setDevices(old=>old.map(d=>d.id===device.id?data:d));
+      setActiveSessions(old=>({...old,[device.id]:session}));
+      setSessionOrders(old=>({...old,[session.id]:[]}));
+    }
+  }
+
+  async function addDrink(deviceId:string) {
+    const session=activeSessions[deviceId];
+    const item=menuItems.find(x=>x.id===selectedDrinks[deviceId]);
+    if(!session || !item) { setDeviceError("اختار صنف الأول."); return; }
+    const {data:userData}=await supabase.auth.getUser();
+    const {data,error}=await supabase.from("session_orders").insert({
+      session_id:session.id,menu_item_id:item.id,item_name_ar:item.name_ar,
+      unit_price:item.price,quantity:1,created_by:userData.user?.id
+    }).select("*").single();
+    if(error) { setDeviceError("تعذر إضافة الطلب. حاول مرة أخرى."); return; }
+    setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),data]}));
+    setSelectedDrinks(old=>({...old,[deviceId]:""}));
+    setDeviceError("");
+  }
+
+  async function removeDrink(sessionId:string, orderId:string) {
+    const {error}=await supabase.from("session_orders").delete().eq("id",orderId);
+    if(error) {setDeviceError("تعذر حذف الطلب.");return;}
+    setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
+  }
+
+  async function saveMenuPrice(itemId:string) {
+    const price=Number(menuPrices[itemId]);
+    if(!Number.isFinite(price)||price<0){setDeviceError("اكتب سعرًا صحيحًا.");return;}
+    const {data,error}=await supabase.from("bebo_menu").update({price}).eq("id",itemId).select("id,category_ar,name_ar,price,is_active").single();
+    if(error){setDeviceError("تعديل الأسعار متاح للأدمن فقط.");return;}
+    setMenuItems(old=>old.map(x=>x.id===itemId?data:x));
   }
 
   async function finishDeviceSession(device:any) {
+    const session=activeSessions[device.id];
+    if(!session){setDeviceError("سجل الجلسة غير موجود. حدّث الصفحة وحاول مرة أخرى.");return;}
+    const endedAt=new Date();
+    const elapsedMs=Math.max(0,endedAt.getTime()-new Date(session.started_at).getTime());
+    const playCharge=Math.round((Number(session.hourly_rate)*elapsedMs/3600000)*100)/100;
+    const {error:closeError}=await supabase.from("device_sessions").update({ended_at:endedAt.toISOString(),play_charge:playCharge}).eq("id",session.id);
+    if(closeError){setDeviceError("تعذر حفظ حساب وقت اللعب.");return;}
     const {data,error} = await supabase.from("devices").update({status:"available",session_started_at:null,session_mode:null,session_end_at:null}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(error) setDeviceError("تعذر إنهاء الجلسة.");
-    else setDevices(old=>old.map(d=>d.id===device.id?data:d));
+    if(error) {setDeviceError("تم حفظ الحساب لكن تعذر تحديث حالة الجهاز.");return;}
+    setDevices(old=>old.map(d=>d.id===device.id?data:d));
+    setActiveSessions(old=>{const next={...old};delete next[device.id];return next;});
+    setDeviceError("");
+    window.alert("حساب الجلسة محفوظ. إجمالي اللعب: "+playCharge.toFixed(2)+" جنيه");
   }
 
   function formatElapsed(start:string) {
@@ -252,7 +329,11 @@ export default function App() {
             <div className="device-card-head"><div className="device-icon"><Monitor/></div><span className={device.status==="available"?"device-status available":device.status==="maintenance"?"device-status maintenance":"device-status busy"}>{device.status==="available"?"متاح":device.status==="maintenance"?"صيانة":"مشغول"}</span></div>
             <h3>{device.name}</h3><p>سعر الساعة</p>
             <div className="device-price-edit"><input type="text" inputMode="decimal" value={devicePrices[device.id]??String(device.hourly_rate)} onChange={e=>setDevicePrices(old=>({...old,[device.id]:e.target.value}))}/><b>جنيه</b><button disabled={savingDevice===device.id} onClick={()=>saveDevice(device.id)}>{savingDevice===device.id?"حفظ...":"حفظ السعر"}</button></div>
-            {device.status==="busy" && device.session_started_at ? <div className="session-live"><strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {formatElapsed(device.session_started_at)}</span>{device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatRemaining(device.session_end_at)}</span>}<button className="finish-session" onClick={()=>finishDeviceSession(device)}>إنهاء الجلسة</button></div> : device.status==="available" ? <div className="session-start"><label>نوع الجلسة</label><select value={sessionMode[device.id]||"open"} onChange={e=>setSessionMode(old=>({...old,[device.id]:e.target.value as "open"|"timed"}))}><option value="open">مفتوحة لحد ما أقفلها</option><option value="timed">بوقت محدد</option></select>{sessionMode[device.id]==="timed" && <><label>المدة بالدقائق</label><input type="number" min="1" max="1440" value={sessionMinutes[device.id]||"60"} onChange={e=>setSessionMinutes(old=>({...old,[device.id]:e.target.value}))}/></>}<button className="start-session" onClick={()=>startDeviceSession(device)}>▶ تشغيل التايم</button></div> : <div className="session-start"><label>حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="maintenance">صيانة</option></select></div>}
+            {device.status==="busy" && device.session_started_at ? <div className="session-live"><strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {formatElapsed(device.session_started_at)}</span><span>حساب اللعب الحالي: {(device.hourly_rate*Math.max(0,(clockNow-new Date(device.session_started_at).getTime())/3600000)).toFixed(2)} جنيه</span>{device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatRemaining(device.session_end_at)}</span>}
+              {activeSessions[device.id] && <div className="room-orders"><b>طلبات الروم</b>{(sessionOrders[activeSessions[device.id].id]||[]).map((order:any)=><div className="room-order" key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong><button onClick={()=>removeDrink(activeSessions[device.id].id,order.id)}>×</button></div>)}
+              <div className="drink-add"><select value={selectedDrinks[device.id]||""} onChange={e=>setSelectedDrinks(old=>({...old,[device.id]:e.target.value}))}><option value="">اختار مشروب أو طلب</option>{menuItems.map(item=><option key={item.id} value={item.id}>{item.name_ar} — {item.price} ج</option>)}</select><button onClick={()=>addDrink(device.id)}>إضافة الطلب</button></div>
+              <div className="room-total"><span>إجمالي الطلبات</span><b>{(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0).toFixed(2)} ج</b></div></div>}
+              <button className="finish-session" onClick={()=>finishDeviceSession(device)}>إنهاء الجلسة وحفظ الحساب</button></div> : device.status==="available" ? <div className="session-start"><label>نوع الجلسة</label><select value={sessionMode[device.id]||"open"} onChange={e=>setSessionMode(old=>({...old,[device.id]:e.target.value as "open"|"timed"}))}><option value="open">مفتوحة لحد ما أقفلها</option><option value="timed">بوقت محدد</option></select>{sessionMode[device.id]==="timed" && <><label>المدة بالدقائق</label><input type="number" min="1" max="1440" value={sessionMinutes[device.id]||"60"} onChange={e=>setSessionMinutes(old=>({...old,[device.id]:e.target.value}))}/></>}<button className="start-session" onClick={()=>startDeviceSession(device)}>▶ تشغيل التايم</button></div> : <div className="session-start"><label>حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="maintenance">صيانة</option></select></div>}
           </article>)}</div>}
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
