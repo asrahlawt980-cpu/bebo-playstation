@@ -191,15 +191,23 @@ export default function App() {
           setDevicePrices(Object.fromEntries(rows.map((d:any)=>[d.id,String(d.hourly_rate)])));
           setSessionMode(Object.fromEntries(rows.map((d:any)=>[d.id,"open"])));
           setSessionMinutes(Object.fromEntries(rows.map((d:any)=>[d.id,"60"])));
-          const [{data: sessions}, {data: menu}] = await Promise.all([
+          const [sessionsResult, menuResult] = await Promise.all([
             supabase.from("device_sessions").select("*").is("ended_at", null),
             supabase.from("bebo_menu").select("id,category_ar,name_ar,price,is_active").eq("is_active",true).order("category_ar").order("name_ar")
           ]);
-          const sessionRows = sessions || [];
+          const dependencyErrors = [
+            ["الجلسات المفتوحة", sessionsResult.error],
+            ["منيو بيبو", menuResult.error]
+          ].filter(([, err]) => err);
+          if (dependencyErrors.length) {
+            setDeviceError("تم تحميل الأجهزة، لكن تعذر تحميل: " + dependencyErrors.map(([name, err]) => name + ": " + err.message + (err.code ? " (كود: " + err.code + ")" : "")).join(" | "));
+          }
+          const sessionRows = sessionsResult.data || [];
           const sessionMap = Object.fromEntries(sessionRows.map((x:any)=>[x.device_id,x]));
           setActiveSessions(sessionMap);
-          setMenuItems(menu || []);
-          setMenuPrices(Object.fromEntries((menu || []).map((x:any)=>[x.id,String(x.price)])));
+          const menu = menuResult.data || [];
+          setMenuItems(menu);
+          setMenuPrices(Object.fromEntries(menu.map((x:any)=>[x.id,String(x.price)])));
           if (sessionRows.length) {
             const {data: orders} = await supabase.from("session_orders").select("*").in("session_id",sessionRows.map((x:any)=>x.id)).order("created_at");
             const grouped:Record<string,any[]> = {};
