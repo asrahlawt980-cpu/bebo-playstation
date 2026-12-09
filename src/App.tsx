@@ -283,15 +283,14 @@ export default function App() {
         supabase.from("products").select("id,name,category,price,is_active").eq("is_active",true).eq("category","cold").order("name")
       ]);
       if (!alive) return;
-      const failedChecks = [
-        ["أصناف الجرد", itemsResult.error],
-        ["حركات المخزون", movementsResult.error],
-        ["الجرد الفعلي", stocktakeResult.error],
-        ["منيو الرومات", menuResult.error],
-        ["منتجات المبيعات", productsResult.error]
-      ].filter(([, error]) => error);
+      const failedChecks: { name: string; error: any }[] = [];
+      if (itemsResult.error) failedChecks.push({ name: "أصناف الجرد", error: itemsResult.error });
+      if (movementsResult.error) failedChecks.push({ name: "حركات المخزون", error: movementsResult.error });
+      if (stocktakeResult.error) failedChecks.push({ name: "الجرد الفعلي", error: stocktakeResult.error });
+      if (menuResult.error) failedChecks.push({ name: "منيو الرومات", error: menuResult.error });
+      if (productsResult.error) failedChecks.push({ name: "منتجات المبيعات", error: productsResult.error });
       if (failedChecks.length) {
-        const details = failedChecks.map(([name, error]) => name + ": " + error.message).join(" | ");
+        const details = failedChecks.map(({ name, error }) => name + ": " + error.message + (error.code ? " (كود: " + error.code + ")" : "")).join(" | ");
         setFridgeError("تعذر تحميل بيانات الجرد: " + details);
         setFridgeItems([]); setFridgeMovements([]); setFridgeStocktakeItems([]);
       } else {
@@ -310,7 +309,8 @@ export default function App() {
           setFridgeActualCounts(Object.fromEntries(details.map((x:any)=>[x.item_id,String(x.actual_quantity)])));
           setFridgeMenuItems(menuResult.data || []);
           setFridgeProducts(productsResult.data || []);
-          if (!fridgeMovementItemId && (itemsResult.data || []).length) setFridgeMovementItemId(itemsResult.data[0].id);
+          const inventoryItems = itemsResult.data || [];
+          if (!fridgeMovementItemId && inventoryItems.length) setFridgeMovementItemId(inventoryItems[0].id);
         }
       }
       setFridgeLoading(false);
