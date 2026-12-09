@@ -283,22 +283,31 @@ export default function App() {
       setExpensesLoading(true);
       setExpensesError("");
       let result = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).limit(200);
-      if (result.error?.code === "PGRST303" || result.error?.message?.toLowerCase().includes("jwt expired")) {
+      let loadError = result.error;
+      let loadData = result.data;
+      if (loadError?.code === "PGRST303" || loadError?.message?.toLowerCase().includes("jwt expired")) {
         const {data: refreshed, error: refreshError} = await supabase.auth.refreshSession();
         if (!refreshError && refreshed.session) {
           result = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).limit(200);
+          loadError = result.error;
+          loadData = result.data;
         } else {
-          result = {data:null,error:refreshError || result.error};
+          loadError = loadError || null;
+          if (!alive) return;
+          setExpensesError("انتهت صلاحية جلسة الدخول. اعمل تسجيل خروج ثم ادخل تاني، وبعدها افتح المصروفات.");
+          setExpenses([]);
+          setExpensesLoading(false);
+          return;
         }
       }
       if (!alive) return;
-      if (result.error) {
-        const authExpired = result.error.code === "PGRST303" || result.error.message?.toLowerCase().includes("jwt expired");
+      if (loadError) {
+        const authExpired = loadError.code === "PGRST303" || loadError.message?.toLowerCase().includes("jwt expired");
         setExpensesError(authExpired
           ? "انتهت صلاحية جلسة الدخول. اعمل تسجيل خروج ثم ادخل تاني، وبعدها افتح المصروفات."
-          : "تعذر تحميل المصروفات: " + result.error.message + (result.error.code ? " (كود: " + result.error.code + ")" : "") + (result.error.hint ? " — " + result.error.hint : ""));
+          : "تعذر تحميل المصروفات: " + loadError.message + (loadError.code ? " (كود: " + loadError.code + ")" : "") + (loadError.hint ? " — " + loadError.hint : ""));
         setExpenses([]);
-      } else setExpenses(result.data || []);
+      } else setExpenses(loadData || []);
       setExpensesLoading(false);
     }
     loadExpenses();
