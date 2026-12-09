@@ -34,6 +34,7 @@ export default function App() {
   const [newDrinkCategory, setNewDrinkCategory] = useState("");
   const [newCategoryName, setNewCategoryName] = useState("");
   const [addingDrink, setAddingDrink] = useState(false);
+  const [closedInvoice, setClosedInvoice] = useState<any|null>(null);
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
 
   useEffect(() => {
@@ -392,6 +393,18 @@ export default function App() {
           </section>
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
+        {closedInvoice && <div className="invoice-overlay" role="presentation" onClick={()=>setClosedInvoice(null)}>
+          <section className="invoice-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-title" onClick={e=>e.stopPropagation()}>
+            <div className="invoice-modal-head"><div><span>BeBo PlayStation</span><h2 id="invoice-title">فاتورة الجلسة</h2></div><button aria-label="إغلاق الفاتورة" onClick={()=>setClosedInvoice(null)}>×</button></div>
+            <div className="invoice-device-name">{closedInvoice.deviceName}</div>
+            <div className="invoice-dates"><span>بداية: {new Date(closedInvoice.startedAt).toLocaleString("ar-EG")}</span><span>نهاية: {new Date(closedInvoice.endedAt).toLocaleString("ar-EG")}</span></div>
+            <div className="invoice-line"><span>حساب اللعب</span><b>{closedInvoice.playCharge.toFixed(2)} جنيه</b></div>
+            <div className="invoice-line"><span>المشروبات والطلبات</span><b>{closedInvoice.drinksCharge.toFixed(2)} جنيه</b></div>
+            {closedInvoice.orders.length>0 && <div className="invoice-orders"><strong>تفاصيل الطلبات</strong>{closedInvoice.orders.map((order:any)=><div key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><b>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</b></div>)}</div>}
+            <div className="invoice-grand-total"><span>الإجمالي النهائي</span><strong>{closedInvoice.totalCharge.toFixed(2)} جنيه</strong></div>
+            <button className="invoice-close-button" onClick={()=>setClosedInvoice(null)}>تم</button>
+          </section>
+        </div>}
       </section>
     </main>;
   }
