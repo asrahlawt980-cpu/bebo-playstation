@@ -184,7 +184,7 @@ export default function App() {
     Promise.resolve(supabase.from("devices").select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").order("name"))
       .then(async ({data,error}) => {
         if (!alive) return;
-        if (error) setDeviceError("تعذر تحميل الأجهزة. تأكد من تنفيذ إعداد قاعدة البيانات.");
+        if (error) setDeviceError("تعذر تحميل الأجهزة: " + error.message + (error.code ? " (كود: " + error.code + ")" : ""));
         else {
           const rows = data || [];
           setDevices(rows);
