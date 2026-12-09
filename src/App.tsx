@@ -35,6 +35,10 @@ export default function App() {
   const [newCategoryName, setNewCategoryName] = useState("");
   const [addingDrink, setAddingDrink] = useState(false);
   const [closedInvoice, setClosedInvoice] = useState<any|null>(null);
+  const [archivedSessions, setArchivedSessions] = useState<any[]>([]);
+  const [archivedOrders, setArchivedOrders] = useState<Record<string,any[]>>({});
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
 
   useEffect(() => {
@@ -180,6 +184,28 @@ export default function App() {
     return ()=>{alive=false;};
   }, [profile, activeSection]);
 
+  useEffect(() => {
+    if (!profile || activeSection !== "الجلسات") return;
+    let alive = true;
+    async function loadArchive() {
+      setArchiveLoading(true); setArchiveError("");
+      const {data,error} = await supabase.from("device_sessions").select("*").not("ended_at","is",null).order("ended_at",{ascending:false});
+      if (!alive) return;
+      if (error) { setArchiveError("تعذر تحميل سجل الجلسات. تأكد من صلاحية عرض السجلات."); setArchivedSessions([]); setArchiveLoading(false); return; }
+      const rows = data || []; setArchivedSessions(rows);
+      if (rows.length) {
+        const {data: orders,error:ordersError} = await supabase.from("session_orders").select("*").in("session_id",rows.map((x:any)=>x.id)).order("created_at");
+        if (!alive) return;
+        if (ordersError) setArchiveError("تم تحميل الجلسات لكن تعذر تحميل تفاصيل الطلبات.");
+        const grouped:Record<string,any[]> = {};
+        (orders || []).forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
+        setArchivedOrders(grouped);
+      } else { setArchivedOrders({}); }
+      setArchiveLoading(false);
+    }
+    loadArchive();
+    return ()=>{alive=false;};
+  }, [profile, activeSection]);
   async function saveDevice(deviceId:string) {
     const value = Number(devicePrices[deviceId]);
     if (!Number.isFinite(value) || value < 1) { setDeviceError("اكتب سعرًا صحيحًا أكبر من صفر."); return; }
@@ -391,6 +417,19 @@ export default function App() {
               {!isAdmin && <small className="menu-readonly-note">تعديل الأسعار متاح للأدمن فقط.</small>}
             </>}
           </section>
+        </div>:activeSection==="الجلسات"?<div className="devices-section">
+          <div className="devices-intro"><div><h2>سجل الجلسات المقفولة</h2><p>كل الجلسات المحفوظة — عرض فقط بدون تعديل أو حذف.</p></div><span>{archivedSessions.length} جلسة</span></div>
+          {archiveError && <div className="device-error" role="alert">{archiveError}</div>}
+          {archiveLoading?<div className="devices-loading">جاري تحميل سجل الجلسات...</div>:archivedSessions.length===0?<div className="devices-loading">لسه مفيش جلسات مقفولة محفوظة.</div>:<div className="archive-list">{archivedSessions.map((session:any)=>{
+            const orders=archivedOrders[session.id]||[];
+            return <article className="archive-card" key={session.id}>
+              <div className="archive-card-head"><div><span className="archive-tag">جلسة محفوظة</span><h3>{session.device_name}</h3></div><strong>{Number(session.total_charge||0).toFixed(2)} جنيه</strong></div>
+              <div className="archive-dates"><span>البداية: {new Date(session.started_at).toLocaleString("ar-EG")}</span><span>النهاية: {new Date(session.ended_at).toLocaleString("ar-EG")}</span></div>
+              <div className="archive-charges"><div><span>حساب اللعب</span><b>{Number(session.play_charge||0).toFixed(2)} ج</b></div><div><span>المشروبات والطلبات</span><b>{Number(session.drinks_charge||0).toFixed(2)} ج</b></div></div>
+              <div className="archive-orders"><b>تفاصيل الطلبات ({orders.length})</b>{orders.length?orders.map((order:any)=><div key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong></div>):<small>لا توجد طلبات في الجلسة.</small>}</div>
+              <div className="archive-readonly"><LockKeyhole size={14}/> سجل محفوظ — للعرض فقط</div>
+            </article>;
+          })}</div>}
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
         {closedInvoice && <div className="invoice-overlay" role="presentation" onClick={()=>setClosedInvoice(null)}>
