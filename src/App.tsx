@@ -16,11 +16,14 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [activeSection, setActiveSection] = useState("الرئيسية");
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [devices, setDevices] = useState<{id:string;name:string;hourly_rate:number;status:string}[]>([]);
+  const [devices, setDevices] = useState<{id:string;name:string;hourly_rate:number;status:string;session_started_at?:string|null;session_mode?:string|null;session_end_at?:string|null}[]>([]);
   const [deviceLoading, setDeviceLoading] = useState(false);
   const [deviceError, setDeviceError] = useState("");
   const [savingDevice, setSavingDevice] = useState<string | null>(null);
   const [devicePrices, setDevicePrices] = useState<Record<string,string>>({});
+  const [sessionMode, setSessionMode] = useState<Record<string,"open"|"timed">>({});
+  const [sessionMinutes, setSessionMinutes] = useState<Record<string,string>>({});
+  const [clockNow, setClockNow] = useState(Date.now());
 
   useEffect(() => {
     let alive = true;
@@ -130,14 +133,14 @@ export default function App() {
     let alive = true;
     setDeviceLoading(true);
     setDeviceError("");
-    Promise.resolve(supabase.from("devices").select("id,name,hourly_rate,status").order("name"))
+    Promise.resolve(supabase.from("devices").select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").order("name"))
       .then(({data,error}) => {
         if (!alive) return;
         if (error) setDeviceError("تعذر تحميل الأجهزة. تأكد من تنفيذ إعداد قاعدة البيانات.");
         else {
           const rows = data || [];
           setDevices(rows);
-          setDevicePrices(Object.fromEntries(rows.map((d:any)=>[d.id,String(d.hourly_rate)])));
+          setDevicePrices(Object.fromEntries(rows.map((d:any)=>[d.id,String(d.hourly_rate)])));\n          setSessionMode(Object.fromEntries(rows.map((d:any)=>[d.id,"open"])));\n          setSessionMinutes(Object.fromEntries(rows.map((d:any)=>[d.id,"60"])));
         }
       }).finally(()=>{if(alive)setDeviceLoading(false);});
     return ()=>{alive=false;};
@@ -155,10 +158,54 @@ export default function App() {
 
   async function changeDeviceStatus(deviceId:string,status:string) {
     setDeviceError("");
-    const {data,error} = await supabase.from("devices").update({status}).eq("id",deviceId).select("id,name,hourly_rate,status").single();
+    const {data,error} = await supabase.from("devices").update(status==="available"?{status,session_started_at:null,session_mode:null,session_end_at:null}:{status}).eq("id",deviceId).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
     if(error) setDeviceError("تعذر تحديث حالة الجهاز.");
     else setDevices(old=>old.map(d=>d.id===deviceId?data:d));
   }
+
+  async function startDeviceSession(device:any) {
+    const mode = sessionMode[device.id] || "open";
+    const minutes = Number(sessionMinutes[device.id] || 60);
+    if (mode === "timed" && (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440)) {
+      setDeviceError("حدد مدة صحيحة من دقيقة إلى 24 ساعة."); return;
+    }
+    const started = new Date().toISOString();
+    const ends = mode === "timed" ? new Date(Date.now() + minutes * 60000).toISOString() : null;
+    setDeviceError("");
+    const {data,error} = await supabase.from("devices").update({status:"busy",session_started_at:started,session_mode:mode,session_end_at:ends}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
+    if(error) setDeviceError("تعذر بدء الجلسة. تأكد من تنفيذ تحديث قاعدة البيانات.");
+    else setDevices(old=>old.map(d=>d.id===device.id?data:d));
+  }
+
+  async function finishDeviceSession(device:any) {
+    const {data,error} = await supabase.from("devices").update({status:"available",session_started_at:null,session_mode:null,session_end_at:null}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
+    if(error) setDeviceError("تعذر إنهاء الجلسة.");
+    else setDevices(old=>old.map(d=>d.id===device.id?data:d));
+  }
+
+  function formatElapsed(start:string) {
+    const seconds=Math.max(0,Math.floor((clockNow-new Date(start).getTime())/1000));
+    return [Math.floor(seconds/3600),Math.floor((seconds%3600)/60),seconds%60].map(n=>String(n).padStart(2,"0")).join(":");
+  }
+
+  function playAlarm(deviceId:string) {
+    const key="bebo_alarm_"+deviceId;
+    try {
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const beep=(at:number)=>{const osc=ctx.createOscillator();const gain=ctx.createGain();osc.connect(gain);gain.connect(ctx.destination);osc.frequency.value=880;gain.gain.setValueAtTime(0.0001,at);gain.gain.exponentialRampToValueAtTime(0.35,at+0.03);gain.gain.exponentialRampToValueAtTime(0.0001,at+0.35);osc.start(at);osc.stop(at+0.36);};
+      ctx.resume().then(()=>{beep(ctx.currentTime);beep(ctx.currentTime+0.5);beep(ctx.currentTime+1);window.setTimeout(()=>ctx.close(),1800);});
+      localStorage.setItem(key,"1");
+    } catch { /* Audio may be blocked by browser settings. */ }
+  }
+
+  useEffect(() => {
+    devices.forEach((d:any)=>{
+      if(d.status==="busy" && d.session_mode==="timed" && d.session_end_at && clockNow>=new Date(d.session_end_at).getTime()) {
+        const key="bebo_alarm_"+d.id+"_"+d.session_end_at;
+        if(localStorage.getItem(key)!=="1") { playAlarm(d.id); localStorage.setItem(key,"1"); }
+      }
+    });
+  },[clockNow,devices]);
 
   async function logout() {
     await supabase.auth.signOut();
@@ -197,8 +244,8 @@ export default function App() {
           {deviceLoading?<div className="devices-loading">جاري تحميل الأجهزة...</div>:<div className="devices-grid">{devices.map(device=><article className="device-card" key={device.id}>
             <div className="device-card-head"><div className="device-icon"><Monitor/></div><span className={device.status==="available"?"device-status available":device.status==="maintenance"?"device-status maintenance":"device-status busy"}>{device.status==="available"?"متاح":device.status==="maintenance"?"صيانة":"مشغول"}</span></div>
             <h3>{device.name}</h3><p>سعر الساعة</p>
-            <div className="device-price-edit"><input type="number" min="1" value={devicePrices[device.id]??String(device.hourly_rate)} onChange={e=>setDevicePrices(old=>({...old,[device.id]:e.target.value}))}/><b>جنيه</b><button disabled={savingDevice===device.id} onClick={()=>saveDevice(device.id)}>{savingDevice===device.id?"حفظ...":"حفظ السعر"}</button></div>
-            <label className="device-status-label">حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="busy">مشغول</option><option value="maintenance">صيانة</option></select>
+            <div className="device-price-edit"><input type="text" inputMode="decimal" value={devicePrices[device.id]??String(device.hourly_rate)} onChange={e=>setDevicePrices(old=>({...old,[device.id]:e.target.value}))}/><b>جنيه</b><button disabled={savingDevice===device.id} onClick={()=>saveDevice(device.id)}>{savingDevice===device.id?"حفظ...":"حفظ السعر"}</button></div>
+            {device.status==="busy" && device.session_started_at ? <div className="session-live"><strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {formatElapsed(device.session_started_at)}</span>{device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatElapsed(new Date(clockNow).toISOString()).replace(/^00:/,"")}</span>}<button className="finish-session" onClick={()=>finishDeviceSession(device)}>إنهاء الجلسة</button></div> : device.status==="available" ? <div className="session-start"><label>نوع الجلسة</label><select value={sessionMode[device.id]||"open"} onChange={e=>setSessionMode(old=>({...old,[device.id]:e.target.value as "open"|"timed"}))}><option value="open">مفتوحة لحد ما أقفلها</option><option value="timed">بوقت محدد</option></select>{sessionMode[device.id]==="timed" && <><label>المدة بالدقائق</label><input type="number" min="1" max="1440" value={sessionMinutes[device.id]||"60"} onChange={e=>setSessionMinutes(old=>({...old,[device.id]:e.target.value}))}/></>}<button className="start-session" onClick={()=>startDeviceSession(device)}>▶ تشغيل التايم</button></div> : <div className="session-start"><label>حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="maintenance">صيانة</option></select></div>}
           </article>)}</div>}
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
