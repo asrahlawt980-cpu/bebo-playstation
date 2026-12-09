@@ -69,6 +69,8 @@ create table if not exists public.device_sessions (
   planned_end_at timestamptz,
   ended_at timestamptz,
   play_charge numeric(10,2) not null default 0,
+  drinks_charge numeric(10,2) not null default 0,
+  total_charge numeric(10,2) not null default 0,
   created_by uuid references auth.users(id),
   created_at timestamptz not null default now()
 );
@@ -133,3 +135,7 @@ drop policy if exists "Staff delete open sessions" on public.device_sessions;
 create policy "Staff delete open sessions" on public.device_sessions
 for delete to authenticated using (ended_at is null);
 grant delete on public.device_sessions to authenticated;
+
+alter table public.device_sessions
+  add column if not exists drinks_charge numeric(10,2) not null default 0,
+  add column if not exists total_charge numeric(10,2) not null default 0;
