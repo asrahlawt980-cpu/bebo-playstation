@@ -276,9 +276,16 @@ export default function App() {
         supabase.from("products").select("id,name,category,price,is_active").eq("is_active",true).eq("category","cold").order("name")
       ]);
       if (!alive) return;
-      const failed = itemsResult.error || movementsResult.error || stocktakeResult.error || menuResult.error || productsResult.error;
-      if (failed) {
-        setFridgeError("لازم تنفّذ إعداد جرد التلاجة في قاعدة البيانات الأول، وبعدها حدّث الصفحة.");
+      const failedChecks = [
+        ["أصناف الجرد", itemsResult.error],
+        ["حركات المخزون", movementsResult.error],
+        ["الجرد الفعلي", stocktakeResult.error],
+        ["منيو الرومات", menuResult.error],
+        ["منتجات المبيعات", productsResult.error]
+      ].filter(([, error]) => error);
+      if (failedChecks.length) {
+        const details = failedChecks.map(([name, error]) => name + ": " + error.message).join(" | ");
+        setFridgeError("تعذر تحميل بيانات الجرد: " + details);
         setFridgeItems([]); setFridgeMovements([]); setFridgeStocktakeItems([]);
       } else {
         const stocktakeId = stocktakeResult.data?.id;
