@@ -60,7 +60,6 @@ export default function App() {
   const [fridgeNewProductId, setFridgeNewProductId] = useState("");
   const [fridgeNewMenuId, setFridgeNewMenuId] = useState("");
   const [fridgeMovementItemId, setFridgeMovementItemId] = useState("");
-  const [fridgeMovementType, setFridgeMovementType] = useState<"opening"|"addition">("opening");
   const [fridgeMovementQuantity, setFridgeMovementQuantity] = useState("1");
   const [fridgeActualCounts, setFridgeActualCounts] = useState<Record<string,string>>({});
   const [fridgeLoading, setFridgeLoading] = useState(false);
@@ -348,21 +347,17 @@ export default function App() {
     if (!fridgeMovementItemId || !Number.isInteger(quantity) || quantity < 1) {
       setFridgeError("اختار الصنف واكتب كمية صحيحة أكبر من صفر."); return;
     }
-    if (fridgeMovementType==="opening" && fridgeMovements.some(x=>x.item_id===fridgeMovementItemId && x.movement_type==="opening")) {
-      setFridgeError("رصيد أول المدة للصنف ده متسجل بالفعل في الشهر. استخدم إضافة بضاعة."); return;
-    }
     setFridgeSaving(true); setFridgeError("");
     const {data:userData}=await supabase.auth.getUser();
     const {data,error}=await supabase.from("fridge_stock_movements").insert({
-      item_id:fridgeMovementItemId, movement_type:fridgeMovementType, quantity,
+      item_id:fridgeMovementItemId, movement_type:"addition", quantity,
       period_month:fridgeMonth+"-01", created_by:userData.user?.id
     }).select("*").single();
     if (error) {
-      setFridgeError(error.code==="23505"?"رصيد أول المدة متسجل بالفعل للصنف ده الشهر ده.":"تعذر تسجيل حركة المخزون.");
+      setFridgeError("تعذر تسجيل الكمية. حاول مرة تانية.");
     } else {
       setFridgeMovements(old=>[...old,data].sort((a,b)=>a.created_at.localeCompare(b.created_at)));
       setFridgeMovementQuantity("1");
-      setFridgeMovementType("addition");
     }
     setFridgeSaving(false);
   }
@@ -704,16 +699,13 @@ export default function App() {
             <small className="fridge-note">تقدر تضيف أي صنف بالاسم فقط. ربطه بالمبيعات أو منيو الرومات اختياري، والربط بيخلي الخصم من المبيعات أو الطلبات تلقائيًا؛ أما الصنف غير المربوط فتسجل حركته يدويًا.</small>
           </section>}
           <section className="fridge-panel">
-            <div className="sales-panel-title"><h3>تسجيل رصيد أو بضاعة جديدة</h3><span>تقدر تضيف في أي يوم خلال الشهر</span></div>
+            <div className="sales-panel-title"><h3>إضافة كمية للتلاجة</h3><span>اختار الصنف واكتب الكمية اللي دخلت التلاجة</span></div>
             <form className="fridge-add-grid" onSubmit={addFridgeMovement}>
               <select value={fridgeMovementItemId} onChange={e=>setFridgeMovementItemId(e.target.value)} required>
                 <option value="">اختار الصنف</option>
                 {fridgeItems.map((item:any)=><option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
-              <select value={fridgeMovementType} onChange={e=>setFridgeMovementType(e.target.value as "opening"|"addition")}>
-                <option value="opening">رصيد أول المدة</option><option value="addition">إضافة بضاعة جديدة</option>
-              </select>
-              <input type="number" min="1" step="1" value={fridgeMovementQuantity} onChange={e=>setFridgeMovementQuantity(e.target.value)} placeholder="الكمية" required/>
+              <input type="number" min="1" step="1" value={fridgeMovementQuantity} onChange={e=>setFridgeMovementQuantity(e.target.value)} placeholder="الكمية اللي دخلت" required/>
               <button type="submit" disabled={fridgeSaving || !fridgeItems.length}>{fridgeSaving?"جاري الحفظ...":"تسجيل الكمية"}</button>
             </form>
           </section>
