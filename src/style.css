@@ -330,3 +330,23 @@ footer {
 .invoice-grand-total{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:15px;padding:14px;border:1px solid #286044;border-radius:11px;background:#102b22;color:#b8e8ce;font-size:13px}
 .invoice-grand-total strong{font-size:18px;color:#8ce1b5}
 .invoice-close-button{width:100%;margin-top:15px;padding:12px;border:1px solid #2676a9;border-radius:10px;background:#0d3a5d;color:#c5e7ff;font:inherit;font-weight:800;cursor:pointer}
+
+
+/* Read-only archive of completed sessions */
+.archive-list{display:grid;gap:13px}
+.archive-card{padding:17px;background:#0e1826;border:1px solid #263c54;border-radius:14px;min-width:0}
+.archive-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.archive-card-head h3{margin:5px 0 0;font-size:17px;color:#eef6ff}
+.archive-card-head>strong{font-size:17px;color:#8ce1b5;white-space:nowrap}
+.archive-tag{font-size:9px;color:#8fcfff;background:#102943;border:1px solid #1c527e;padding:4px 8px;border-radius:20px}
+.archive-dates{display:grid;gap:4px;margin-top:12px;padding:10px 0;border-top:1px solid #26384d;border-bottom:1px solid #26384d;color:#91a4bb;font-size:10px}
+.archive-charges{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 0}
+.archive-charges div{display:flex;justify-content:space-between;gap:6px;padding:9px;background:#0a1421;border-radius:8px;font-size:10px;color:#9aabc0}
+.archive-charges b{color:#dcecff;white-space:nowrap}
+.archive-orders{display:grid;gap:8px;padding:10px 0;border-top:1px solid #26384d}
+.archive-orders>b{font-size:11px;color:#8fcfff}
+.archive-orders div{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#b9cbe0}
+.archive-orders strong{color:#8ce1b5;white-space:nowrap}
+.archive-orders small{font-size:10px;color:#71849d}
+.archive-readonly{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:10px;border-top:1px solid #26384d;color:#7f9ab5;font-size:10px}
+@media(max-width:560px){.archive-charges{grid-template-columns:1fr}.archive-card-head h3{font-size:15px}.archive-card-head>strong{font-size:14px}}
