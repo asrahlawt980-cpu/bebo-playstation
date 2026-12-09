@@ -50,6 +50,15 @@ export default function App() {
   const [salesLoading, setSalesLoading] = useState(false);
   const [saleSaving, setSaleSaving] = useState(false);
   const [salesError, setSalesError] = useState("");
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [expenseTitle, setExpenseTitle] = useState("");
+  const [expenseCategory, setExpenseCategory] = useState("مشتريات");
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [expensePaymentMethod, setExpensePaymentMethod] = useState<"cash"|"card"|"instapay">("cash");
+  const [expenseNotes, setExpenseNotes] = useState("");
+  const [expensesLoading, setExpensesLoading] = useState(false);
+  const [expenseSaving, setExpenseSaving] = useState(false);
+  const [expensesError, setExpensesError] = useState("");
   const [fridgeItems, setFridgeItems] = useState<any[]>([]);
   const [fridgeProducts, setFridgeProducts] = useState<any[]>([]);
   const [fridgeMenuItems, setFridgeMenuItems] = useState<any[]>([]);
@@ -268,6 +277,24 @@ export default function App() {
   }, [profile, activeSection]);
 
   useEffect(() => {
+    if (!profile || activeSection !== "المصروفات") return;
+    let alive = true;
+    async function loadExpenses() {
+      setExpensesLoading(true);
+      setExpensesError("");
+      const {data,error} = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).limit(200);
+      if (!alive) return;
+      if (error) {
+        setExpensesError("تعذر تحميل المصروفات. نفّذ إعداد قسم المصروفات من ملف SQL أولًا.");
+        setExpenses([]);
+      } else setExpenses(data || []);
+      setExpensesLoading(false);
+    }
+    loadExpenses();
+    return () => { alive = false; };
+  }, [profile, activeSection]);
+
+  useEffect(() => {
     if (!profile || activeSection !== "جرد التلاجة") return;
     let alive = true;
     async function loadFridge() {
@@ -386,6 +413,30 @@ export default function App() {
     if (error) setFridgeError("تعذر حفظ أعداد الجرد الفعلي.");
     else setFridgeStocktakeItems(data || details);
     setFridgeSaving(false);
+  }
+
+  async function addExpense(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const amount = Number(expenseAmount);
+    if (!expenseTitle.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setExpensesError("اكتب اسم المصروف ومبلغًا صحيحًا أكبر من صفر.");
+      return;
+    }
+    setExpenseSaving(true);
+    setExpensesError("");
+    const {data:userData} = await supabase.auth.getUser();
+    const {data,error} = await supabase.from("expenses").insert({
+      title: expenseTitle.trim(), category: expenseCategory, amount,
+      payment_method: expensePaymentMethod, notes: expenseNotes.trim() || null,
+      created_by: userData.user?.id
+    }).select("*").single();
+    if (error) {
+      setExpensesError("تعذر حفظ المصروف. تأكد من تنفيذ ملف إعداد المصروفات في قاعدة البيانات.");
+    } else {
+      setExpenses(old => [data,...old]);
+      setExpenseTitle(""); setExpenseAmount(""); setExpenseNotes(""); setExpensePaymentMethod("cash");
+    }
+    setExpenseSaving(false);
   }
 
   async function addSale(e: FormEvent<HTMLFormElement>) {
@@ -779,6 +830,32 @@ export default function App() {
                 <td>{sale.payment_method==="cash"?"نقدي":sale.payment_method==="card"?"بطاقة":"إنستا باي"}</td>
                 <td>{new Date(sale.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td>
               </tr>)}</tbody>
+            </table></div>}
+          </section>
+        </div>:activeSection==="المصروفات"?<div className="devices-section sales-section">
+          <div className="devices-intro"><div><h2>تسجيل ومتابعة المصروفات</h2><p>سجل أي مبلغ خارج من المكان، وتابع مصروفات اليوم والشهر.</p></div><span>{expenses.length} عملية ظاهرة</span></div>
+          {expensesError && <div className="device-error" role="alert">{expensesError}</div>}
+          <div className="sales-summary-grid">
+            <div className="sales-summary-card"><span>مصروفات اليوم</span><strong>{expenses.filter((x:any)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo"}).format(new Date(x.created_at))===new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo"}).format(new Date())).reduce((sum:number,x:any)=>sum+Number(x.amount),0).toFixed(2)} ج</strong></div>
+            <div className="sales-summary-card"><span>مصروفات الشهر</span><strong>{expenses.filter((x:any)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit"}).format(new Date(x.created_at))===new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit"}).format(new Date())).reduce((sum:number,x:any)=>sum+Number(x.amount),0).toFixed(2)} ج</strong></div>
+            <div className="sales-summary-card"><span>عدد العمليات</span><strong>{expenses.length}</strong></div>
+          </div>
+          <form className="sales-entry-panel" onSubmit={addExpense}>
+            <div className="sales-panel-title"><h3>تسجيل مصروف جديد</h3><span>التاريخ والوقت بيتسجلوا تلقائيًا</span></div>
+            <div className="sales-form-grid">
+              <label>اسم المصروف<input value={expenseTitle} onChange={e=>setExpenseTitle(e.target.value)} placeholder="مثال: شراء مشروبات أو كهرباء" required/></label>
+              <label>نوع المصروف<select value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)}><option>مشتريات</option><option>كهرباء</option><option>إيجار</option><option>إنترنت</option><option>صيانة</option><option>رواتب</option><option>نظافة</option><option>أخرى</option></select></label>
+              <label>المبلغ بالجنيه<input type="number" min="0.01" step="0.01" value={expenseAmount} onChange={e=>setExpenseAmount(e.target.value)} placeholder="0.00" required/></label>
+              <label>طريقة الدفع<select value={expensePaymentMethod} onChange={e=>setExpensePaymentMethod(e.target.value as "cash"|"card"|"instapay")}><option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option></select></label>
+              <label className="sales-notes-field">ملاحظات (اختياري)<input value={expenseNotes} onChange={e=>setExpenseNotes(e.target.value)} placeholder="أي تفاصيل إضافية"/></label>
+            </div>
+            <div className="sales-form-footer"><strong>المبلغ: {(Number(expenseAmount)||0).toFixed(2)} جنيه</strong><button type="submit" disabled={expenseSaving}>{expenseSaving?"جاري الحفظ...":"حفظ المصروف"}</button></div>
+          </form>
+          <section className="sales-history-panel">
+            <div className="sales-panel-title"><h3>سجل المصروفات</h3><span>آخر 200 عملية</span></div>
+            {expensesLoading?<div className="devices-loading">جاري تحميل المصروفات...</div>:expenses.length===0?<div className="devices-loading">مفيش مصروفات مسجلة لسه.</div>:<div className="sales-table-wrap"><table className="sales-table">
+              <thead><tr><th>المصروف</th><th>النوع</th><th>المبلغ</th><th>الدفع</th><th>التاريخ</th><th>ملاحظات</th></tr></thead>
+              <tbody>{expenses.map((x:any)=><tr key={x.id}><td>{x.title}</td><td>{x.category}</td><td className="sales-total-cell">{Number(x.amount).toFixed(2)} ج</td><td>{x.payment_method==="cash"?"نقدي":x.payment_method==="card"?"بطاقة":"إنستا باي"}</td><td>{new Date(x.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{x.notes||"—"}</td></tr>)}</tbody>
             </table></div>}
           </section>
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
