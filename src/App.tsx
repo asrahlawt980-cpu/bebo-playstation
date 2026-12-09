@@ -285,7 +285,7 @@ export default function App() {
     setDevices(old=>old.map(d=>d.id===device.id?data:d));
     setActiveSessions(old=>{const next={...old};delete next[device.id];return next;});
     setDeviceError("");
-    window.alert("تم حفظ الفاتورة\nاللعب: "+playCharge.toFixed(2)+" جنيه\nالطلبات: "+drinksCharge.toFixed(2)+" جنيه\nالإجمالي: "+totalCharge.toFixed(2)+" جنيه");
+    setClosedInvoice({deviceName:device.name,startedAt:session.started_at,endedAt:endedAt.toISOString(),playCharge,drinksCharge,totalCharge,orders:sessionOrders[session.id]||[]});
   }
 
   function formatElapsed(start:string) {
