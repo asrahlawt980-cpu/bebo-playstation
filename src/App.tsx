@@ -705,9 +705,9 @@ export default function App() {
           <section className="fridge-panel">
             <div className="sales-panel-title"><h3>ملخص حركة الشهر</h3><span>{fridgeMonth}</span></div>
             {fridgeLoading?<div className="devices-loading">جاري تحميل بيانات التلاجة...</div>:fridgeItems.length===0?<div className="devices-loading">مفيش أصناف في الجرد. الأدمن يقدر يضيف الأصناف ويربطها بالمبيعات والمنيو.</div>:<div className="sales-table-wrap"><table className="sales-table fridge-table">
-              <thead><tr><th>الصنف</th><th>رصيد أول المدة</th><th>إضافات</th><th>مبيعات مباشرة</th><th>طلبات رومات</th><th>الرصيد المفروض</th><th>العدد الفعلي</th><th>العجز / الزيادة</th></tr></thead>
+              <thead><tr><th>الصنف</th><th>رصيد أول المدة</th><th>إضافات</th><th>مبيعات مباشرة</th><th>طلبات رومات</th><th>مرتجع / ملغي</th><th>الرصيد المفروض</th><th>العدد الفعلي</th><th>العجز / الزيادة</th></tr></thead>
               <tbody>{fridgeReportRows.map((row:any)=><tr key={row.item.id}>
-                <td>{row.item.name}</td><td>{row.opening}</td><td>{row.additions}</td><td>{row.sold}</td><td>{row.roomSold}</td><td className="fridge-expected">{row.expected}</td>
+                <td>{row.item.name}</td><td>{row.opening}</td><td>{row.additions}</td><td>{row.sold}</td><td>{row.roomSold}</td><td>{row.returned}</td><td className="fridge-expected">{row.expected}</td>
                 <td>{row.actual===null?"—":row.actual}</td>
                 <td className={row.difference===null?"":row.difference>0?"fridge-shortage":row.difference<0?"fridge-surplus":"fridge-match"}>{row.difference===null?"لم يتم الجرد":row.difference>0?"عجز "+row.difference:row.difference<0?"زيادة "+Math.abs(row.difference):"مطابق"}</td>
               </tr>)}</tbody>
