@@ -140,7 +140,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!profile || activeSection !== "الأجهزة") return;
+    if (!profile || !["الأجهزة","منيو بيبو"].includes(activeSection)) return;
     let alive = true;
     setDeviceLoading(true);
     setDeviceError("");
@@ -302,7 +302,7 @@ export default function App() {
   }
 
   if (profile) {
-    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},{name:"الموظفين",icon:Users}];
+    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},{name:"الموظفين",icon:Users}];
     const CurrentIcon = sections.find(x=>x.name===activeSection)?.icon || LayoutDashboard;
     return <main className="dashboard" dir="rtl">
       <aside className={mobileMenu?"sidebar sidebar-open":"sidebar"}>
@@ -333,21 +333,25 @@ export default function App() {
             <div className="device-price-edit"><input type="text" inputMode="decimal" value={devicePrices[device.id]??String(device.hourly_rate)} onChange={e=>setDevicePrices(old=>({...old,[device.id]:e.target.value}))}/><b>جنيه</b><button disabled={savingDevice===device.id} onClick={()=>saveDevice(device.id)}>{savingDevice===device.id?"حفظ...":"حفظ السعر"}</button></div>
             {device.status==="busy" && device.session_started_at ? <div className="session-live"><strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {formatElapsed(device.session_started_at)}</span><span>حساب اللعب الحالي: {((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,(clockNow-new Date(device.session_started_at).getTime())/3600000)).toFixed(2)} جنيه</span>{device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatRemaining(device.session_end_at)}</span>}
               {activeSessions[device.id] && <div className="room-orders"><b>طلبات الروم</b>{(sessionOrders[activeSessions[device.id].id]||[]).map((order:any)=><div className="room-order" key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong><button onClick={()=>removeDrink(activeSessions[device.id].id,order.id)}>×</button></div>)}
-              <div className="drink-add"><select value={selectedDrinks[device.id]||""} onChange={e=>setSelectedDrinks(old=>({...old,[device.id]:e.target.value}))}><option value="">اختار مشروب أو طلب</option>{menuItems.map(item=><option key={item.id} value={item.id}>{item.name_ar} — {item.price} ج</option>)}</select><button onClick={()=>addDrink(device.id)}>إضافة الطلب</button></div>
+              <div className="drink-add"><select value={selectedDrinks[device.id]||""} onChange={e=>setSelectedDrinks(old=>({...old,[device.id]:e.target.value}))}><option value="">اختار مشروب أو طلب</option>{menuItems.map(item=><option key={item.id} value={item.id}>{item.name_ar} — {item.price} ج</option>)}</select><button onClick={()=>addDrink(device.id)}>إضافة المشروب للروم</button></div>
               <div className="room-total"><span>إجمالي الطلبات</span><b>{(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0).toFixed(2)} ج</b></div>
               <div className="room-total"><span>الإجمالي الحالي شامل اللعب</span><b>{(device.hourly_rate*Math.max(0,(clockNow-new Date(device.session_started_at).getTime())/3600000)+(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0)).toFixed(2)} ج</b></div></div>}
               <button className="finish-session" onClick={()=>finishDeviceSession(device)}>إنهاء الجلسة وحفظ الحساب</button></div> : device.status==="available" ? <div className="session-start"><label>نوع الجلسة</label><select value={sessionMode[device.id]||"open"} onChange={e=>setSessionMode(old=>({...old,[device.id]:e.target.value as "open"|"timed"}))}><option value="open">مفتوحة لحد ما أقفلها</option><option value="timed">بوقت محدد</option></select>{sessionMode[device.id]==="timed" && <><label>المدة بالدقائق</label><input type="number" min="1" max="1440" value={sessionMinutes[device.id]||"60"} onChange={e=>setSessionMinutes(old=>({...old,[device.id]:e.target.value}))}/></>}<button className="start-session" onClick={()=>startDeviceSession(device)}>▶ تشغيل التايم</button></div> : <div className="session-start"><label>حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="maintenance">صيانة</option></select></div>}
           </article>)}</div>}
+        </div>:activeSection==="منيو بيبو"?<div className="devices-section">
           <section className="menu-admin-panel">
-            <div className="menu-admin-head"><div><h3>منيو بيبو كافيه</h3><p>كل الأصناف والأسعار بالجنيه — ظاهرة لكل الموظفين</p></div><span>{menuItems.length} صنف</span></div>
-            {[...new Set(menuItems.map(item=>item.category_ar))].map(category=><div className="menu-category" key={category}>
-              <h4>{category}</h4>
-              <div className="menu-items-grid">{menuItems.filter(item=>item.category_ar===category).map(item=><div className="menu-item-row" key={item.id}>
-                <span>{item.name_ar}</span>
-                {isAdmin ? <><input type="number" min="0" step="0.5" value={menuPrices[item.id]??String(item.price)} onChange={e=>setMenuPrices(old=>({...old,[item.id]:e.target.value}))}/><b>ج</b><button onClick={()=>saveMenuPrice(item.id)}>حفظ</button></> : <strong>{item.price} ج</strong>}
-              </div>)}</div>
-            </div>)}
-            {!isAdmin && <small className="menu-readonly-note">تعديل الأسعار متاح للأدمن فقط.</small>}
+            <div className="menu-admin-head"><div><h3>منيو بيبو كافيه</h3><p>إدارة الأصناف والأسعار — الموظفون يقدروا يضيفوا الطلبات من داخل الروم</p></div><span>{menuItems.length} صنف</span></div>
+            {deviceError && <div className="device-error" role="alert">{deviceError}</div>}
+            {deviceLoading?<div className="devices-loading">جاري تحميل المنيو...</div>:<>
+              {[...new Set(menuItems.map(item=>item.category_ar))].map(category=><div className="menu-category" key={category}>
+                <h4>{category}</h4>
+                <div className="menu-items-grid">{menuItems.filter(item=>item.category_ar===category).map(item=><div className="menu-item-row" key={item.id}>
+                  <span>{item.name_ar}</span>
+                  {isAdmin ? <><input type="number" min="0" step="0.5" value={menuPrices[item.id]??String(item.price)} onChange={e=>setMenuPrices(old=>({...old,[item.id]:e.target.value}))}/><b>ج</b><button onClick={()=>saveMenuPrice(item.id)}>حفظ</button></> : <strong>{item.price} ج</strong>}
+                </div>)}</div>
+              </div>)}
+              {!isAdmin && <small className="menu-readonly-note">تعديل الأسعار متاح للأدمن فقط.</small>}
+            </>}
           </section>
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
