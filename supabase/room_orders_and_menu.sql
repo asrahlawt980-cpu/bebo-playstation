@@ -30,7 +30,6 @@ insert into public.bebo_menu (category_ar,name_ar,price) values
 ('مشروبات ساخنة','خلطة أعشاب',25),
 ('مشروبات ساخنة','قرفة',25),
 ('مشروبات ساخنة','قرفة باللبن',30),
-('مشروبات ساخنة','رضعة شادية',60),
 ('عصائر طازجة','موز',25),
 ('عصائر طازجة','موز باللبن',35),
 ('عصائر طازجة','جوافة',25),
@@ -139,3 +138,6 @@ grant delete on public.device_sessions to authenticated;
 alter table public.device_sessions
   add column if not exists drinks_charge numeric(10,2) not null default 0,
   add column if not exists total_charge numeric(10,2) not null default 0;
+
+-- حذف الصنف نهائيًا من المنيو الحالي مع الاحتفاظ بأي طلبات قديمة محفوظة بالفواتير
+ delete from public.bebo_menu where name_ar = 'رضعة شادية';
