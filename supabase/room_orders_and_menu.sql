@@ -3,8 +3,9 @@ create extension if not exists pgcrypto;
 create table if not exists public.bebo_menu (
   id uuid primary key default gen_random_uuid(),
   category_ar text not null,
-  name_ar text not null unique,
+  name_ar text not null,
   price numeric(10,2) not null check (price >= 0),
+  constraint bebo_menu_category_name_unique unique(category_ar,name_ar),
   is_active boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -56,11 +57,11 @@ insert into public.bebo_menu (category_ar,name_ar,price) values
 ('شيشة','كاس',15),
 ('شيشة','شيشة فواكه',60),
 ('شيشة','شيشة فواكه بريميوم',75)
-on conflict (name_ar) do update set category_ar=excluded.category_ar, price=excluded.price;
+on conflict (category_ar,name_ar) do update set price=excluded.price;
 
 create table if not exists public.device_sessions (
   id uuid primary key default gen_random_uuid(),
-  device_id text not null references public.devices(id) on delete restrict,
+  device_id uuid not null references public.devices(id) on delete restrict,
   device_name text not null,
   hourly_rate numeric(10,2) not null,
   session_mode text not null check (session_mode in ('open','timed')),
@@ -127,3 +128,8 @@ for delete to authenticated using (true);
 grant select, insert, update, delete on public.bebo_menu to authenticated;
 grant select, insert, update on public.device_sessions to authenticated;
 grant select, insert, delete on public.session_orders to authenticated;
+
+drop policy if exists "Staff delete open sessions" on public.device_sessions;
+create policy "Staff delete open sessions" on public.device_sessions
+for delete to authenticated using (ended_at is null);
+grant delete on public.device_sessions to authenticated;
