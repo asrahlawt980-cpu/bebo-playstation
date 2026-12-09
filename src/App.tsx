@@ -324,8 +324,8 @@ export default function App() {
     const product = fridgeProducts.find(x=>x.id===fridgeNewProductId);
     const menu = fridgeMenuItems.find(x=>x.id===fridgeNewMenuId);
     const name = fridgeNewName.trim() || menu?.name_ar || product?.name || "";
-    if (!name || (!product && !menu)) {
-      setFridgeError("اكتب اسم الصنف واربطه بمنتج مبيعات أو صنف من المنيو على الأقل.");
+    if (!name) {
+      setFridgeError("اكتب اسم الصنف الأول.");
       return;
     }
     setFridgeSaving(true); setFridgeError("");
@@ -701,7 +701,7 @@ export default function App() {
               </select>
               <button type="button" disabled={fridgeSaving} onClick={addFridgeItem}>{fridgeSaving?"جاري الحفظ...":"إضافة صنف للجرد"}</button>
             </div>
-            <small className="fridge-note">لازم تربط كل صنف بمصدر واحد على الأقل. تقدر تربطه بالمبيعات والمنيو معًا عشان الاتنين يخصموا من نفس الرصيد.</small>
+            <small className="fridge-note">تقدر تضيف أي صنف بالاسم فقط. ربطه بالمبيعات أو منيو الرومات اختياري، والربط بيخلي الخصم من المبيعات أو الطلبات تلقائيًا؛ أما الصنف غير المربوط فتسجل حركته يدويًا.</small>
           </section>}
           <section className="fridge-panel">
             <div className="sales-panel-title"><h3>تسجيل رصيد أو بضاعة جديدة</h3><span>تقدر تضيف في أي يوم خلال الشهر</span></div>
