@@ -282,12 +282,23 @@ export default function App() {
     async function loadExpenses() {
       setExpensesLoading(true);
       setExpensesError("");
-      const {data,error} = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).limit(200);
+      let result = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).limit(200);
+      if (result.error?.code === "PGRST303" || result.error?.message?.toLowerCase().includes("jwt expired")) {
+        const {data: refreshed, error: refreshError} = await supabase.auth.refreshSession();
+        if (!refreshError && refreshed.session) {
+          result = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).limit(200);
+        } else {
+          result = {data:null,error:refreshError || result.error};
+        }
+      }
       if (!alive) return;
-      if (error) {
-        setExpensesError("تعذر تحميل المصروفات: " + error.message + (error.code ? " (كود: " + error.code + ")" : "") + (error.hint ? " — " + error.hint : ""));
+      if (result.error) {
+        const authExpired = result.error.code === "PGRST303" || result.error.message?.toLowerCase().includes("jwt expired");
+        setExpensesError(authExpired
+          ? "انتهت صلاحية جلسة الدخول. اعمل تسجيل خروج ثم ادخل تاني، وبعدها افتح المصروفات."
+          : "تعذر تحميل المصروفات: " + result.error.message + (result.error.code ? " (كود: " + result.error.code + ")" : "") + (result.error.hint ? " — " + result.error.hint : ""));
         setExpenses([]);
-      } else setExpenses(data || []);
+      } else setExpenses(result.data || []);
       setExpensesLoading(false);
     }
     loadExpenses();
