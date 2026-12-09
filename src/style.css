@@ -310,3 +310,23 @@ footer {
 .menu-item-row button{padding:5px 8px}
 .menu-readonly-note{display:block;color:#7e91a9;font-size:10px;margin-top:12px}
 @media(max-width:600px){.menu-items-grid{grid-template-columns:1fr}.drink-add{flex-direction:column;align-items:stretch}.drink-add button{width:100%}}
+
+
+/* In-app session invoice modal */
+.invoice-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#02060dcc;backdrop-filter:blur(7px)}
+.invoice-modal{width:min(100%,460px);max-height:90vh;overflow:auto;padding:22px;background:#101b2b;border:1px solid #31506f;border-radius:18px;box-shadow:0 24px 90px #000b;color:#edf5ff}
+.invoice-modal-head{display:flex;justify-content:space-between;align-items:flex-start}
+.invoice-modal-head span{font-size:10px;color:#65baff;letter-spacing:1px}
+.invoice-modal-head h2{font-size:20px;margin:4px 0 0}
+.invoice-modal-head button{width:32px;height:32px;border:1px solid #3b506a;border-radius:9px;background:#17263a;color:#d9e8f8;font-size:23px;line-height:1;cursor:pointer}
+.invoice-device-name{margin:18px 0 7px;padding:12px;border-radius:10px;background:#0a2945;color:#8fd0ff;font-size:17px;font-weight:900;text-align:center}
+.invoice-dates{display:grid;gap:5px;padding-bottom:13px;border-bottom:1px solid #2a3d53;color:#91a4bb;font-size:10px}
+.invoice-line{display:flex;justify-content:space-between;gap:10px;padding:12px 2px;border-bottom:1px solid #26384d;color:#b9cbe0;font-size:12px}
+.invoice-line b{color:#e9f4ff;white-space:nowrap}
+.invoice-orders{display:grid;gap:8px;padding:12px 2px;border-bottom:1px solid #26384d}
+.invoice-orders>strong{font-size:11px;color:#8fcfff}
+.invoice-orders div{display:flex;justify-content:space-between;gap:8px;color:#aebfd2;font-size:11px}
+.invoice-orders b{color:#8ce1b5;white-space:nowrap}
+.invoice-grand-total{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:15px;padding:14px;border:1px solid #286044;border-radius:11px;background:#102b22;color:#b8e8ce;font-size:13px}
+.invoice-grand-total strong{font-size:18px;color:#8ce1b5}
+.invoice-close-button{width:100%;margin-top:15px;padding:12px;border:1px solid #2676a9;border-radius:10px;background:#0d3a5d;color:#c5e7ff;font:inherit;font-weight:800;cursor:pointer}
