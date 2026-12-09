@@ -252,14 +252,16 @@ export default function App() {
     const endedAt=new Date();
     const elapsedMs=Math.max(0,endedAt.getTime()-new Date(session.started_at).getTime());
     const playCharge=Math.round((Number(session.hourly_rate)*elapsedMs/3600000)*100)/100;
-    const {error:closeError}=await supabase.from("device_sessions").update({ended_at:endedAt.toISOString(),play_charge:playCharge}).eq("id",session.id);
+    const drinksCharge=Math.round((sessionOrders[session.id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0)*100)/100;
+    const totalCharge=Math.round((playCharge+drinksCharge)*100)/100;
+    const {error:closeError}=await supabase.from("device_sessions").update({ended_at:endedAt.toISOString(),play_charge:playCharge,drinks_charge:drinksCharge,total_charge:totalCharge}).eq("id",session.id);
     if(closeError){setDeviceError("تعذر حفظ حساب وقت اللعب.");return;}
     const {data,error} = await supabase.from("devices").update({status:"available",session_started_at:null,session_mode:null,session_end_at:null}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
     if(error) {setDeviceError("تم حفظ الحساب لكن تعذر تحديث حالة الجهاز.");return;}
     setDevices(old=>old.map(d=>d.id===device.id?data:d));
     setActiveSessions(old=>{const next={...old};delete next[device.id];return next;});
     setDeviceError("");
-    window.alert("حساب الجلسة محفوظ. إجمالي اللعب: "+playCharge.toFixed(2)+" جنيه");
+    window.alert("تم حفظ الفاتورة\nاللعب: "+playCharge.toFixed(2)+" جنيه\nالطلبات: "+drinksCharge.toFixed(2)+" جنيه\nالإجمالي: "+totalCharge.toFixed(2)+" جنيه");
   }
 
   function formatElapsed(start:string) {
