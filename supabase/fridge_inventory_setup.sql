@@ -236,3 +236,4 @@ for each row execute function public.backfill_fridge_item_movements();
 
 revoke all on function public.track_fridge_sales() from public;
 revoke all on function public.track_fridge_room_orders() from public;
+revoke all on function public.backfill_fridge_item_movements() from public;
