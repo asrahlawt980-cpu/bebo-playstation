@@ -190,6 +190,11 @@ export default function App() {
     return [Math.floor(seconds/3600),Math.floor((seconds%3600)/60),seconds%60].map(n=>String(n).padStart(2,"0")).join(":");
   }
 
+  function formatRemaining(end:string) {
+    const seconds=Math.max(0,Math.ceil((new Date(end).getTime()-clockNow)/1000));
+    return [Math.floor(seconds/3600),Math.floor((seconds%3600)/60),seconds%60].map(n=>String(n).padStart(2,"0")).join(":");
+  }
+
   function playAlarm(deviceId:string) {
     const key="bebo_alarm_"+deviceId;
     try {
