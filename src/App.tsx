@@ -335,6 +335,17 @@ export default function App() {
               <div className="room-total"><span>إجمالي الطلبات</span><b>{(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0).toFixed(2)} ج</b></div></div>}
               <button className="finish-session" onClick={()=>finishDeviceSession(device)}>إنهاء الجلسة وحفظ الحساب</button></div> : device.status==="available" ? <div className="session-start"><label>نوع الجلسة</label><select value={sessionMode[device.id]||"open"} onChange={e=>setSessionMode(old=>({...old,[device.id]:e.target.value as "open"|"timed"}))}><option value="open">مفتوحة لحد ما أقفلها</option><option value="timed">بوقت محدد</option></select>{sessionMode[device.id]==="timed" && <><label>المدة بالدقائق</label><input type="number" min="1" max="1440" value={sessionMinutes[device.id]||"60"} onChange={e=>setSessionMinutes(old=>({...old,[device.id]:e.target.value}))}/></>}<button className="start-session" onClick={()=>startDeviceSession(device)}>▶ تشغيل التايم</button></div> : <div className="session-start"><label>حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="maintenance">صيانة</option></select></div>}
           </article>)}</div>}
+          <section className="menu-admin-panel">
+            <div className="menu-admin-head"><div><h3>منيو بيبو كافيه</h3><p>كل الأصناف والأسعار بالجنيه — ظاهرة لكل الموظفين</p></div><span>{menuItems.length} صنف</span></div>
+            {[...new Set(menuItems.map(item=>item.category_ar))].map(category=><div className="menu-category" key={category}>
+              <h4>{category}</h4>
+              <div className="menu-items-grid">{menuItems.filter(item=>item.category_ar===category).map(item=><div className="menu-item-row" key={item.id}>
+                <span>{item.name_ar}</span>
+                {isAdmin ? <><input type="number" min="0" step="0.5" value={menuPrices[item.id]??String(item.price)} onChange={e=>setMenuPrices(old=>({...old,[item.id]:e.target.value}))}/><b>ج</b><button onClick={()=>saveMenuPrice(item.id)}>حفظ</button></> : <strong>{item.price} ج</strong>}
+              </div>)}</div>
+            </div>)}
+            {!isAdmin && <small className="menu-readonly-note">تعديل الأسعار متاح للأدمن فقط.</small>}
+          </section>
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
       </section>
