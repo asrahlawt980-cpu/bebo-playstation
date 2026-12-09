@@ -29,6 +29,11 @@ export default function App() {
   const [sessionOrders, setSessionOrders] = useState<Record<string,any[]>>({});
   const [selectedDrinks, setSelectedDrinks] = useState<Record<string,string>>({});
   const [menuPrices, setMenuPrices] = useState<Record<string,string>>({});
+  const [newDrinkName, setNewDrinkName] = useState("");
+  const [newDrinkPrice, setNewDrinkPrice] = useState("");
+  const [newDrinkCategory, setNewDrinkCategory] = useState("");
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [addingDrink, setAddingDrink] = useState(false);
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
 
   useEffect(() => {
@@ -246,6 +251,24 @@ export default function App() {
     setMenuItems(old=>old.map(x=>x.id===itemId?data:x));
   }
 
+  async function addNewDrink() {
+    const name=newDrinkName.trim();
+    const price=Number(newDrinkPrice);
+    const category=(newDrinkCategory==="__new__"?newCategoryName:newDrinkCategory).trim();
+    if(!isAdmin){setDeviceError("إضافة الأصناف متاحة للأدمن فقط.");return;}
+    if(!name||!category||newDrinkPrice.trim()===""||!Number.isFinite(price)||price<0){setDeviceError("اكتب اسم الصنف والقسم والسعر بشكل صحيح.");return;}
+    setAddingDrink(true);setDeviceError("");
+    const {data,error}=await supabase.from("bebo_menu").insert({category_ar:category,name_ar:name,price,is_active:true}).select("id,category_ar,name_ar,price,is_active").single();
+    if(error){
+      setDeviceError(error.code==="23505"?"الصنف ده موجود بالفعل في نفس القسم.":"تعذر إضافة الصنف. تأكد من البيانات وحاول مرة أخرى.");
+      setAddingDrink(false);return;
+    }
+    setMenuItems(old=>[...old,data].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
+    setMenuPrices(old=>({...old,[data.id]:String(data.price)}));
+    setNewDrinkName("");setNewDrinkPrice("");setNewCategoryName("");setNewDrinkCategory("");
+    setAddingDrink(false);
+  }
+
   async function finishDeviceSession(device:any) {
     const session=activeSessions[device.id];
     if(!session){setDeviceError("سجل الجلسة غير موجود. حدّث الصفحة وحاول مرة أخرى.");return;}
@@ -343,6 +366,20 @@ export default function App() {
             <div className="menu-admin-head"><div><h3>منيو بيبو كافيه</h3><p>إدارة الأصناف والأسعار — الموظفون يقدروا يضيفوا الطلبات من داخل الروم</p></div><span>{menuItems.length} صنف</span></div>
             {deviceError && <div className="device-error" role="alert">{deviceError}</div>}
             {deviceLoading?<div className="devices-loading">جاري تحميل المنيو...</div>:<>
+              {isAdmin && <div className="menu-add-form">
+                <h4>إضافة مشروب أو صنف جديد</h4>
+                <div className="menu-add-fields">
+                  <input value={newDrinkName} onChange={e=>setNewDrinkName(e.target.value)} placeholder="اسم المشروب أو الصنف"/>
+                  <select value={newDrinkCategory} onChange={e=>setNewDrinkCategory(e.target.value)}>
+                    <option value="">اختار القسم</option>
+                    {[...new Set(menuItems.map(item=>item.category_ar))].map(category=><option key={category} value={category}>{category}</option>)}
+                    <option value="__new__">+ إنشاء قسم جديد</option>
+                  </select>
+                  {newDrinkCategory==="__new__" && <input value={newCategoryName} onChange={e=>setNewCategoryName(e.target.value)} placeholder="اسم القسم الجديد"/>}
+                  <input type="number" min="0" step="0.5" value={newDrinkPrice} onChange={e=>setNewDrinkPrice(e.target.value)} placeholder="السعر بالجنيه"/>
+                  <button disabled={addingDrink} onClick={addNewDrink}>{addingDrink?"جاري الإضافة...":"إضافة للمنيو"}</button>
+                </div>
+              </div>}
               {[...new Set(menuItems.map(item=>item.category_ar))].map(category=><div className="menu-category" key={category}>
                 <h4>{category}</h4>
                 <div className="menu-items-grid">{menuItems.filter(item=>item.category_ar===category).map(item=><div className="menu-item-row" key={item.id}>
