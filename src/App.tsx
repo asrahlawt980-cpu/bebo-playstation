@@ -39,6 +39,17 @@ export default function App() {
   const [archivedOrders, setArchivedOrders] = useState<Record<string,any[]>>({});
   const [archiveLoading, setArchiveLoading] = useState(false);
   const [archiveError, setArchiveError] = useState("");
+  const [sales, setSales] = useState<any[]>([]);
+  const [saleProducts, setSaleProducts] = useState<any[]>([]);
+  const [saleProductId, setSaleProductId] = useState("__manual__");
+  const [saleManualName, setSaleManualName] = useState("");
+  const [saleManualAmount, setSaleManualAmount] = useState("");
+  const [saleQuantity, setSaleQuantity] = useState("1");
+  const [salePaymentMethod, setSalePaymentMethod] = useState<"cash"|"card"|"instapay">("cash");
+  const [saleNotes, setSaleNotes] = useState("");
+  const [salesLoading, setSalesLoading] = useState(false);
+  const [saleSaving, setSaleSaving] = useState(false);
+  const [salesError, setSalesError] = useState("");
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
 
   useEffect(() => {
@@ -206,6 +217,78 @@ export default function App() {
     loadArchive();
     return ()=>{alive=false;};
   }, [profile, activeSection]);
+  useEffect(() => {
+    if (!profile || activeSection !== "المبيعات") return;
+    let alive = true;
+    async function loadSales() {
+      setSalesLoading(true);
+      setSalesError("");
+      const [salesResult, productsResult] = await Promise.all([
+        supabase.from("sales").select("*").order("created_at", {ascending:false}).limit(150),
+        supabase.from("products").select("id,name,category,price,stock,is_active").eq("is_active",true).order("name")
+      ]);
+      if (!alive) return;
+      if (salesResult.error) {
+        setSalesError("تعذر تحميل سجل المبيعات. راجع صلاحيات قاعدة البيانات.");
+        setSales([]);
+      } else {
+        setSales(salesResult.data || []);
+      }
+      if (productsResult.error) {
+        setSaleProducts([]);
+      } else {
+        setSaleProducts(productsResult.data || []);
+      }
+      setSalesLoading(false);
+    }
+    loadSales();
+    return () => { alive = false; };
+  }, [profile, activeSection]);
+
+  async function addSale(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setSalesError("");
+    const quantity = Number(saleQuantity);
+    const manual = saleProductId === "__manual__";
+    const product = saleProducts.find(item => item.id === saleProductId);
+    const amount = manual ? Number(saleManualAmount) : Number(product?.price);
+    const productName = manual ? saleManualName.trim() : product?.name;
+    if (!manual && !product) {
+      setSalesError("اختار صنف صحيح من القائمة.");
+      return;
+    }
+    if (!productName || !Number.isInteger(quantity) || quantity < 1 || !Number.isFinite(amount) || amount <= 0) {
+      setSalesError("راجع اسم الصنف والكمية والسعر.");
+      return;
+    }
+    setSaleSaving(true);
+    const {data:userData} = await supabase.auth.getUser();
+    const payload = {
+      product_id: manual ? null : product.id,
+      product_name: productName,
+      category: manual ? "other" : product.category,
+      quantity,
+      unit_price: amount,
+      payment_method: salePaymentMethod,
+      notes: saleNotes.trim() || null,
+      created_by: userData.user?.id
+    };
+    const {data,error} = await supabase.from("sales").insert(payload).select("*").single();
+    if (error) {
+      setSalesError(error.message?.includes("row-level security")
+        ? "مش مسموح بتسجيل العملية بالحساب الحالي. راجع صلاحيات الموظفين."
+        : "تعذر حفظ البيع. راجع البيانات وحاول مرة أخرى.");
+    } else {
+      setSales(old => [data, ...old]);
+      setSaleManualName("");
+      setSaleManualAmount("");
+      setSaleQuantity("1");
+      setSaleNotes("");
+      setSaleProductId("__manual__");
+    }
+    setSaleSaving(false);
+  }
+
   async function saveDevice(deviceId:string) {
     const value = Number(devicePrices[deviceId]);
     if (!Number.isFinite(value) || value < 1) { setDeviceError("اكتب سعرًا صحيحًا أكبر من صفر."); return; }
@@ -436,7 +519,63 @@ export default function App() {
               })}</div>
             </section>;
           })}</div>}
-                </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
+                </div>:activeSection==="المبيعات"?<div className="devices-section sales-section">
+          <div className="devices-intro"><div><h2>تسجيل ومتابعة المبيعات</h2><p>سجل بيع صنف من المنتجات أو أضف عملية بيع بمبلغ يدوي.</p></div><span>{sales.length} عملية ظاهرة</span></div>
+          {salesError && <div className="device-error" role="alert">{salesError}</div>}
+          <div className="sales-summary-grid">
+            <div className="sales-summary-card"><span>مبيعات اليوم</span><strong>{sales.filter(s=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo"}).format(new Date(s.created_at))===new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo"}).format(new Date())).reduce((sum:number,s:any)=>sum+Number(s.total_amount||Number(s.unit_price)*Number(s.quantity)),0).toFixed(2)} ج</strong></div>
+            <div className="sales-summary-card"><span>نقدي اليوم</span><strong>{sales.filter(s=>s.payment_method==="cash"&&new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo"}).format(new Date(s.created_at))===new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo"}).format(new Date())).reduce((sum:number,s:any)=>sum+Number(s.total_amount||Number(s.unit_price)*Number(s.quantity)),0).toFixed(2)} ج</strong></div>
+            <div className="sales-summary-card"><span>دفع إلكتروني اليوم</span><strong>{sales.filter(s=>s.payment_method!=="cash"&&new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo"}).format(new Date(s.created_at))===new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo"}).format(new Date())).reduce((sum:number,s:any)=>sum+Number(s.total_amount||Number(s.unit_price)*Number(s.quantity)),0).toFixed(2)} ج</strong></div>
+          </div>
+          <form className="sales-entry-panel" onSubmit={addSale}>
+            <div className="sales-panel-title"><h3>تسجيل عملية بيع جديدة</h3><span>تُضاف مباشرة لسجل الإيرادات</span></div>
+            <div className="sales-form-grid">
+              <label>الصنف
+                <select value={saleProductId} onChange={e=>setSaleProductId(e.target.value)}>
+                  <option value="__manual__">بيع بمبلغ يدوي</option>
+                  {saleProducts.map(product=><option key={product.id} value={product.id}>{product.name} — {Number(product.price).toFixed(2)} ج</option>)}
+                </select>
+              </label>
+              {saleProductId==="__manual__" ? <>
+                <label>اسم البيع
+                  <input value={saleManualName} onChange={e=>setSaleManualName(e.target.value)} placeholder="مثال: بيع كارت شحن" required/>
+                </label>
+                <label>المبلغ بالجنيه
+                  <input type="number" min="0.01" step="0.01" value={saleManualAmount} onChange={e=>setSaleManualAmount(e.target.value)} placeholder="0.00" required/>
+                </label>
+              </> : <label>سعر الوحدة
+                <input value={saleProducts.find(p=>p.id===saleProductId)?Number(saleProducts.find(p=>p.id===saleProductId).price).toFixed(2)+" جنيه":"—"} readOnly/>
+              </label>}
+              <label>الكمية
+                <input type="number" min="1" step="1" value={saleQuantity} onChange={e=>setSaleQuantity(e.target.value)} required/>
+              </label>
+              <label>طريقة الدفع
+                <select value={salePaymentMethod} onChange={e=>setSalePaymentMethod(e.target.value as "cash"|"card"|"instapay")}>
+                  <option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option>
+                </select>
+              </label>
+              <label className="sales-notes-field">ملاحظات (اختياري)
+                <input value={saleNotes} onChange={e=>setSaleNotes(e.target.value)} placeholder="أي تفاصيل إضافية"/>
+              </label>
+            </div>
+            <div className="sales-form-footer">
+              <strong>الإجمالي: {((saleProductId==="__manual__"?Number(saleManualAmount)||0:Number(saleProducts.find(p=>p.id===saleProductId)?.price)||0)*(Number(saleQuantity)||0)).toFixed(2)} جنيه</strong>
+              <button type="submit" disabled={saleSaving}>{saleSaving?"جاري الحفظ...":"حفظ عملية البيع"}</button>
+            </div>
+            {saleProducts.length===0 && <small className="sales-hint">لا توجد منتجات مسجلة حاليًا؛ تقدر تسجل البيع بالمبلغ اليدوي.</small>}
+          </form>
+          <section className="sales-history-panel">
+            <div className="sales-panel-title"><h3>آخر عمليات البيع</h3><span>آخر 150 عملية</span></div>
+            {salesLoading?<div className="devices-loading">جاري تحميل المبيعات...</div>:sales.length===0?<div className="devices-loading">مفيش عمليات بيع مسجلة لسه.</div>:<div className="sales-table-wrap"><table className="sales-table">
+              <thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الدفع</th><th>التاريخ</th></tr></thead>
+              <tbody>{sales.map(sale=><tr key={sale.id}>
+                <td>{sale.product_name}</td><td>{sale.quantity}</td><td>{Number(sale.unit_price).toFixed(2)} ج</td><td className="sales-total-cell">{Number(sale.total_amount||Number(sale.unit_price)*Number(sale.quantity)).toFixed(2)} ج</td>
+                <td>{sale.payment_method==="cash"?"نقدي":sale.payment_method==="card"?"بطاقة":"إنستا باي"}</td>
+                <td>{new Date(sale.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td>
+              </tr>)}</tbody>
+            </table></div>}
+          </section>
+        </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
         {closedInvoice && <div className="invoice-overlay" role="presentation" onClick={()=>setClosedInvoice(null)}>
           <section className="invoice-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-title" onClick={e=>e.stopPropagation()}>
