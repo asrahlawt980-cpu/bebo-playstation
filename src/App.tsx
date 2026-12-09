@@ -418,19 +418,25 @@ export default function App() {
             </>}
           </section>
         </div>:activeSection==="الجلسات"?<div className="devices-section">
-          <div className="devices-intro"><div><h2>سجل الجلسات المقفولة</h2><p>كل الجلسات المحفوظة — عرض فقط بدون تعديل أو حذف.</p></div><span>{archivedSessions.length} جلسة</span></div>
+          <div className="devices-intro"><div><h2>سجل الجلسات المقفولة</h2><p>الجلسات متقسمة حسب تاريخ الإغلاق — عرض فقط بدون تعديل أو حذف.</p></div><span>{archivedSessions.length} جلسة</span></div>
           {archiveError && <div className="device-error" role="alert">{archiveError}</div>}
-          {archiveLoading?<div className="devices-loading">جاري تحميل سجل الجلسات...</div>:archivedSessions.length===0?<div className="devices-loading">لسه مفيش جلسات مقفولة محفوظة.</div>:<div className="archive-list">{archivedSessions.map((session:any)=>{
-            const orders=archivedOrders[session.id]||[];
-            return <article className="archive-card" key={session.id}>
-              <div className="archive-card-head"><div><span className="archive-tag">جلسة محفوظة</span><h3>{session.device_name}</h3></div><strong>{Number(session.total_charge||0).toFixed(2)} جنيه</strong></div>
-              <div className="archive-dates"><span>البداية: {new Date(session.started_at).toLocaleString("ar-EG")}</span><span>النهاية: {new Date(session.ended_at).toLocaleString("ar-EG")}</span></div>
-              <div className="archive-charges"><div><span>حساب اللعب</span><b>{Number(session.play_charge||0).toFixed(2)} ج</b></div><div><span>المشروبات والطلبات</span><b>{Number(session.drinks_charge||0).toFixed(2)} ج</b></div></div>
-              <div className="archive-orders"><b>تفاصيل الطلبات ({orders.length})</b>{orders.length?orders.map((order:any)=><div key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong></div>):<small>لا توجد طلبات في الجلسة.</small>}</div>
-              <div className="archive-readonly"><LockKeyhole size={14}/> سجل محفوظ — للعرض فقط</div>
-            </article>;
+          {archiveLoading?<div className="devices-loading">جاري تحميل سجل الجلسات...</div>:archivedSessions.length===0?<div className="devices-loading">لسه مفيش جلسات مقفولة محفوظة.</div>:<div className="archive-days">{Object.entries(archivedSessions.reduce((groups:Record<string,any[]>,session:any)=>{const key=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(session.ended_at));(groups[key] ||= []).push(session);return groups;},{})).sort(([a],[b])=>b.localeCompare(a)).map(([day,sessions])=>{
+            const dayTotal=(sessions as any[]).reduce((sum:number,x:any)=>sum+Number(x.total_charge||0),0);
+            return <section className="archive-day" key={day}>
+              <div className="archive-day-head"><div><span>تاريخ اليوم</span><h3>{new Date(day+"T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric",timeZone:"Africa/Cairo"})}</h3></div><div className="archive-day-summary"><b>{(sessions as any[]).length} جلسة</b><strong>{dayTotal.toFixed(2)} جنيه</strong></div></div>
+              <div className="archive-list">{(sessions as any[]).map((session:any)=>{
+                const orders=archivedOrders[session.id]||[];
+                return <article className="archive-card" key={session.id}>
+                  <div className="archive-card-head"><div><span className="archive-tag">جلسة محفوظة</span><h3>{session.device_name}</h3></div><strong>{Number(session.total_charge||0).toFixed(2)} جنيه</strong></div>
+                  <div className="archive-dates"><span>البداية: {new Date(session.started_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</span><span>النهاية: {new Date(session.ended_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</span></div>
+                  <div className="archive-charges"><div><span>حساب اللعب</span><b>{Number(session.play_charge||0).toFixed(2)} ج</b></div><div><span>المشروبات والطلبات</span><b>{Number(session.drinks_charge||0).toFixed(2)} ج</b></div></div>
+                  <div className="archive-orders"><b>تفاصيل الطلبات ({orders.length})</b>{orders.length?orders.map((order:any)=><div key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong></div>):<small>لا توجد طلبات في الجلسة.</small>}</div>
+                  <div className="archive-readonly"><LockKeyhole size={14}/> سجل محفوظ — للعرض فقط</div>
+                </article>;
+              })}</div>
+            </section>;
           })}</div>}
-        </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
+                </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
         {closedInvoice && <div className="invoice-overlay" role="presentation" onClick={()=>setClosedInvoice(null)}>
           <section className="invoice-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-title" onClick={e=>e.stopPropagation()}>
