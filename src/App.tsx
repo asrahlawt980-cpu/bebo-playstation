@@ -50,6 +50,22 @@ export default function App() {
   const [salesLoading, setSalesLoading] = useState(false);
   const [saleSaving, setSaleSaving] = useState(false);
   const [salesError, setSalesError] = useState("");
+  const [fridgeItems, setFridgeItems] = useState<any[]>([]);
+  const [fridgeProducts, setFridgeProducts] = useState<any[]>([]);
+  const [fridgeMenuItems, setFridgeMenuItems] = useState<any[]>([]);
+  const [fridgeMovements, setFridgeMovements] = useState<any[]>([]);
+  const [fridgeStocktakeItems, setFridgeStocktakeItems] = useState<any[]>([]);
+  const [fridgeMonth, setFridgeMonth] = useState(new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit"}).format(new Date()));
+  const [fridgeNewName, setFridgeNewName] = useState("");
+  const [fridgeNewProductId, setFridgeNewProductId] = useState("");
+  const [fridgeNewMenuId, setFridgeNewMenuId] = useState("");
+  const [fridgeMovementItemId, setFridgeMovementItemId] = useState("");
+  const [fridgeMovementType, setFridgeMovementType] = useState<"opening"|"addition">("opening");
+  const [fridgeMovementQuantity, setFridgeMovementQuantity] = useState("1");
+  const [fridgeActualCounts, setFridgeActualCounts] = useState<Record<string,string>>({});
+  const [fridgeLoading, setFridgeLoading] = useState(false);
+  const [fridgeSaving, setFridgeSaving] = useState(false);
+  const [fridgeError, setFridgeError] = useState("");
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
 
   useEffect(() => {
@@ -245,6 +261,124 @@ export default function App() {
     return () => { alive = false; };
   }, [profile, activeSection]);
 
+  useEffect(() => {
+    if (!profile || activeSection !== "جرد التلاجة") return;
+    let alive = true;
+    async function loadFridge() {
+      setFridgeLoading(true);
+      setFridgeError("");
+      const period = fridgeMonth + "-01";
+      const [itemsResult, movementsResult, stocktakeResult, menuResult, productsResult] = await Promise.all([
+        supabase.from("fridge_inventory_items").select("*").eq("is_active",true).order("name"),
+        supabase.from("fridge_stock_movements").select("*").eq("period_month",period).order("created_at"),
+        supabase.from("fridge_stocktakes").select("id").eq("period_month",period).maybeSingle(),
+        supabase.from("bebo_menu").select("id,category_ar,name_ar,price,is_active").eq("is_active",true).order("category_ar").order("name_ar"),
+        supabase.from("products").select("id,name,category,price,is_active").eq("is_active",true).eq("category","cold").order("name")
+      ]);
+      if (!alive) return;
+      const failed = itemsResult.error || movementsResult.error || stocktakeResult.error || menuResult.error || productsResult.error;
+      if (failed) {
+        setFridgeError("لازم تنفّذ إعداد جرد التلاجة في قاعدة البيانات الأول، وبعدها حدّث الصفحة.");
+        setFridgeItems([]); setFridgeMovements([]); setFridgeStocktakeItems([]);
+      } else {
+        const stocktakeId = stocktakeResult.data?.id;
+        const detailsResult = stocktakeId
+          ? await supabase.from("fridge_stocktake_items").select("*").eq("stocktake_id",stocktakeId)
+          : {data:[],error:null};
+        if (!alive) return;
+        if (detailsResult.error) {
+          setFridgeError("تعذر تحميل تفاصيل الجرد الفعلي.");
+        } else {
+          const details = detailsResult.data || [];
+          setFridgeItems(itemsResult.data || []);
+          setFridgeMovements(movementsResult.data || []);
+          setFridgeStocktakeItems(details);
+          setFridgeActualCounts(Object.fromEntries(details.map((x:any)=>[x.item_id,String(x.actual_quantity)])));
+          setFridgeMenuItems(menuResult.data || []);
+          setFridgeProducts(productsResult.data || []);
+          if (!fridgeMovementItemId && (itemsResult.data || []).length) setFridgeMovementItemId(itemsResult.data[0].id);
+        }
+      }
+      setFridgeLoading(false);
+    }
+    loadFridge();
+    return () => { alive = false; };
+  }, [profile, activeSection, fridgeMonth]);
+
+  async function addFridgeItem() {
+    if (!isAdmin) { setFridgeError("إضافة أصناف الجرد متاحة للأدمن فقط."); return; }
+    const product = fridgeProducts.find(x=>x.id===fridgeNewProductId);
+    const menu = fridgeMenuItems.find(x=>x.id===fridgeNewMenuId);
+    const name = fridgeNewName.trim() || menu?.name_ar || product?.name || "";
+    if (!name || (!product && !menu)) {
+      setFridgeError("اكتب اسم الصنف واربطه بمنتج مبيعات أو صنف من المنيو على الأقل.");
+      return;
+    }
+    setFridgeSaving(true); setFridgeError("");
+    const {data,error} = await supabase.from("fridge_inventory_items").insert({
+      name, product_id:product?.id || null, menu_item_id:menu?.id || null, is_active:true
+    }).select("*").single();
+    if (error) {
+      setFridgeError(error.code==="23505"?"المنتج أو صنف المنيو مربوط بالفعل بصنف في جرد التلاجة.":"تعذر إضافة الصنف. راجع صلاحيات قاعدة البيانات.");
+    } else {
+      setFridgeItems(old=>[...old,data].sort((a,b)=>a.name.localeCompare(b.name,"ar")));
+      setFridgeMovementItemId(old=>old || data.id);
+      setFridgeNewName(""); setFridgeNewProductId(""); setFridgeNewMenuId("");
+    }
+    setFridgeSaving(false);
+  }
+
+  async function addFridgeMovement(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const quantity = Number(fridgeMovementQuantity);
+    if (!fridgeMovementItemId || !Number.isInteger(quantity) || quantity < 1) {
+      setFridgeError("اختار الصنف واكتب كمية صحيحة أكبر من صفر."); return;
+    }
+    if (fridgeMovementType==="opening" && fridgeMovements.some(x=>x.item_id===fridgeMovementItemId && x.movement_type==="opening")) {
+      setFridgeError("رصيد أول المدة للصنف ده متسجل بالفعل في الشهر. استخدم إضافة بضاعة."); return;
+    }
+    setFridgeSaving(true); setFridgeError("");
+    const {data:userData}=await supabase.auth.getUser();
+    const {data,error}=await supabase.from("fridge_stock_movements").insert({
+      item_id:fridgeMovementItemId, movement_type:fridgeMovementType, quantity,
+      period_month:fridgeMonth+"-01", created_by:userData.user?.id
+    }).select("*").single();
+    if (error) {
+      setFridgeError(error.code==="23505"?"رصيد أول المدة متسجل بالفعل للصنف ده الشهر ده.":"تعذر تسجيل حركة المخزون.");
+    } else {
+      setFridgeMovements(old=>[...old,data].sort((a,b)=>a.created_at.localeCompare(b.created_at)));
+      setFridgeMovementQuantity("1");
+      setFridgeMovementType("addition");
+    }
+    setFridgeSaving(false);
+  }
+
+  async function saveFridgeStocktake() {
+    if (!fridgeItems.length) { setFridgeError("أضف أصناف التلاجة الأول."); return; }
+    const missing = fridgeItems.find(item=>fridgeActualCounts[item.id]===undefined || fridgeActualCounts[item.id].trim()==="");
+    if (missing) { setFridgeError("اكتب العدد الفعلي لكل الأصناف قبل حفظ الجرد."); return; }
+    const invalid = fridgeItems.find(item=>!Number.isInteger(Number(fridgeActualCounts[item.id])) || Number(fridgeActualCounts[item.id])<0);
+    if (invalid) { setFridgeError("العدد الفعلي لازم يكون رقم صحيح من صفر أو أكثر."); return; }
+    setFridgeSaving(true); setFridgeError("");
+    const {data:userData}=await supabase.auth.getUser();
+    const period=fridgeMonth+"-01";
+    const {data:header,error:headerError}=await supabase.from("fridge_stocktakes").upsert({
+      period_month:period, counted_at:new Date().toISOString(), created_by:userData.user?.id
+    },{onConflict:"period_month"}).select("id").single();
+    if (headerError || !header) {
+      setFridgeError("تعذر حفظ سجل الجرد. راجع صلاحيات قاعدة البيانات."); setFridgeSaving(false); return;
+    }
+    const details=fridgeItems.map(item=>{
+      const movements=fridgeMovements.filter(x=>x.item_id===item.id);
+      const expected=movements.reduce((sum:number,m:any)=>sum+(m.movement_type==="opening"||m.movement_type==="addition"||m.movement_type==="sale_return"||m.movement_type==="room_return"?Number(m.quantity):-Number(m.quantity)),0);
+      return {stocktake_id:header.id,item_id:item.id,expected_quantity:Math.max(0,expected),actual_quantity:Number(fridgeActualCounts[item.id])};
+    });
+    const {data,error}=await supabase.from("fridge_stocktake_items").upsert(details,{onConflict:"stocktake_id,item_id"}).select("*");
+    if (error) setFridgeError("تعذر حفظ أعداد الجرد الفعلي.");
+    else setFridgeStocktakeItems(data || details);
+    setFridgeSaving(false);
+  }
+
   async function addSale(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSalesError("");
@@ -435,8 +569,18 @@ export default function App() {
   }
 
   if (profile) {
-    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},{name:"الموظفين",icon:Users}];
+    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},{name:"الموظفين",icon:Users}];
     const CurrentIcon = sections.find(x=>x.name===activeSection)?.icon || LayoutDashboard;
+    const fridgeReportRows = fridgeItems.map((item:any)=>{
+      const moves=fridgeMovements.filter((m:any)=>m.item_id===item.id);
+      const total=(type:string)=>moves.filter((m:any)=>m.movement_type===type).reduce((sum:number,m:any)=>sum+Number(m.quantity),0);
+      const opening=total("opening"), additions=total("addition"), sold=total("sale"), roomSold=total("room_sale");
+      const returned=total("sale_return")+total("room_return");
+      const expected=opening+additions+returned-sold-roomSold;
+      const counted=fridgeStocktakeItems.find((x:any)=>x.item_id===item.id);
+      const actual=counted?Number(counted.actual_quantity):null;
+      return {item,opening,additions,sold,roomSold,returned,expected,actual,difference:actual===null?null:expected-actual};
+    });
     return <main className="dashboard" dir="rtl">
       <aside className={mobileMenu?"sidebar sidebar-open":"sidebar"}>
         <div className="side-brand"><div className="side-brand-icon"><Gamepad2/></div><div><b>BeBo <span>PlayStation</span></b><small>MANAGEMENT SYSTEM</small></div></div>
@@ -519,7 +663,62 @@ export default function App() {
               })}</div>
             </section>;
           })}</div>}
-                </div>:activeSection==="المبيعات"?<div className="devices-section sales-section">
+                </div>:activeSection==="جرد التلاجة"?<div className="devices-section fridge-section">
+          <div className="devices-intro"><div><h2>جرد التلاجة</h2><p>متابعة المشروبات الساقعة والمياه فقط — الخصم تلقائي من المبيعات وطلبات الرومات.</p></div><span>{fridgeItems.length} صنف</span></div>
+          {fridgeError && <div className="device-error" role="alert">{fridgeError}</div>}
+          <div className="fridge-toolbar">
+            <label>الشهر
+              <input type="month" value={fridgeMonth} onChange={e=>setFridgeMonth(e.target.value)}/>
+            </label>
+            <span>كل شهر له رصيد أول مدة تسجله بنفسك، ومفيش ترحيل تلقائي من الشهر السابق.</span>
+          </div>
+          {isAdmin && <section className="fridge-panel">
+            <div className="sales-panel-title"><h3>تحديد أصناف التلاجة</h3><span>اربط الصنف بالمبيعات أو المنيو عشان الخصم يبقى تلقائي</span></div>
+            <div className="fridge-add-grid">
+              <input value={fridgeNewName} onChange={e=>setFridgeNewName(e.target.value)} placeholder="اسم الصنف (مثال: مياه صغيرة)"/>
+              <select value={fridgeNewProductId} onChange={e=>setFridgeNewProductId(e.target.value)}>
+                <option value="">منتج المبيعات (اختياري)</option>
+                {fridgeProducts.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <select value={fridgeNewMenuId} onChange={e=>setFridgeNewMenuId(e.target.value)}>
+                <option value="">صنف المنيو للرومات (اختياري)</option>
+                {fridgeMenuItems.map((m:any)=><option key={m.id} value={m.id}>{m.name_ar} — {m.category_ar}</option>)}
+              </select>
+              <button type="button" disabled={fridgeSaving} onClick={addFridgeItem}>{fridgeSaving?"جاري الحفظ...":"إضافة صنف للجرد"}</button>
+            </div>
+            <small className="fridge-note">لازم تربط كل صنف بمصدر واحد على الأقل. تقدر تربطه بالمبيعات والمنيو معًا عشان الاتنين يخصموا من نفس الرصيد.</small>
+          </section>}
+          <section className="fridge-panel">
+            <div className="sales-panel-title"><h3>تسجيل رصيد أو بضاعة جديدة</h3><span>تقدر تضيف في أي يوم خلال الشهر</span></div>
+            <form className="fridge-add-grid" onSubmit={addFridgeMovement}>
+              <select value={fridgeMovementItemId} onChange={e=>setFridgeMovementItemId(e.target.value)} required>
+                <option value="">اختار الصنف</option>
+                {fridgeItems.map((item:any)=><option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+              <select value={fridgeMovementType} onChange={e=>setFridgeMovementType(e.target.value as "opening"|"addition")}>
+                <option value="opening">رصيد أول المدة</option><option value="addition">إضافة بضاعة جديدة</option>
+              </select>
+              <input type="number" min="1" step="1" value={fridgeMovementQuantity} onChange={e=>setFridgeMovementQuantity(e.target.value)} placeholder="الكمية" required/>
+              <button type="submit" disabled={fridgeSaving || !fridgeItems.length}>{fridgeSaving?"جاري الحفظ...":"تسجيل الكمية"}</button>
+            </form>
+          </section>
+          <section className="fridge-panel">
+            <div className="sales-panel-title"><h3>ملخص حركة الشهر</h3><span>{fridgeMonth}</span></div>
+            {fridgeLoading?<div className="devices-loading">جاري تحميل بيانات التلاجة...</div>:fridgeItems.length===0?<div className="devices-loading">مفيش أصناف في الجرد. الأدمن يقدر يضيف الأصناف ويربطها بالمبيعات والمنيو.</div>:<div className="sales-table-wrap"><table className="sales-table fridge-table">
+              <thead><tr><th>الصنف</th><th>رصيد أول المدة</th><th>إضافات</th><th>مبيعات مباشرة</th><th>طلبات رومات</th><th>الرصيد المفروض</th><th>العدد الفعلي</th><th>العجز / الزيادة</th></tr></thead>
+              <tbody>{fridgeReportRows.map((row:any)=><tr key={row.item.id}>
+                <td>{row.item.name}</td><td>{row.opening}</td><td>{row.additions}</td><td>{row.sold}</td><td>{row.roomSold}</td><td className="fridge-expected">{row.expected}</td>
+                <td>{row.actual===null?"—":row.actual}</td>
+                <td className={row.difference===null?"":row.difference>0?"fridge-shortage":row.difference<0?"fridge-surplus":"fridge-match"}>{row.difference===null?"لم يتم الجرد":row.difference>0?"عجز "+row.difference:row.difference<0?"زيادة "+Math.abs(row.difference):"مطابق"}</td>
+              </tr>)}</tbody>
+            </table></div>}
+          </section>
+          {fridgeItems.length>0 && <section className="fridge-panel">
+            <div className="sales-panel-title"><h3>الجرد الفعلي آخر الشهر</h3><span>اكتب العدد اللي موجود قدامك في التلاجة</span></div>
+            <div className="fridge-count-grid">{fridgeItems.map((item:any)=><label key={item.id}>{item.name}<input type="number" min="0" step="1" value={fridgeActualCounts[item.id]??""} onChange={e=>setFridgeActualCounts(old=>({...old,[item.id]:e.target.value}))} placeholder="العدد الفعلي"/></label>)}</div>
+            <button className="fridge-save-count" type="button" disabled={fridgeSaving} onClick={saveFridgeStocktake}>{fridgeSaving?"جاري الحفظ...":"حفظ الجرد الفعلي للشهر"}</button>
+          </section>}
+        </div>:activeSection==="المبيعات"?<div className="devices-section sales-section">
           <div className="devices-intro"><div><h2>تسجيل ومتابعة المبيعات</h2><p>سجل بيع صنف من المنتجات أو أضف عملية بيع بمبلغ يدوي.</p></div><span>{sales.length} عملية ظاهرة</span></div>
           {salesError && <div className="device-error" role="alert">{salesError}</div>}
           <div className="sales-summary-grid">
