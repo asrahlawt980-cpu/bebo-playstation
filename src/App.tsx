@@ -218,7 +218,7 @@ export default function App() {
       setArchiveLoading(true); setArchiveError("");
       const {data,error} = await supabase.from("device_sessions").select("*").not("ended_at","is",null).order("ended_at",{ascending:false});
       if (!alive) return;
-      if (error) { setArchiveError("تعذر تحميل سجل الجلسات. تأكد من صلاحية عرض السجلات."); setArchivedSessions([]); setArchiveLoading(false); return; }
+      if (error) { setArchiveError("تعذر تحميل سجل الجلسات: " + error.message + (error.code ? " (كود: " + error.code + ")" : "")); setArchivedSessions([]); setArchiveLoading(false); return; }
       const rows = data || []; setArchivedSessions(rows);
       if (rows.length) {
         const {data: orders,error:ordersError} = await supabase.from("session_orders").select("*").in("session_id",rows.map((x:any)=>x.id)).order("created_at");
