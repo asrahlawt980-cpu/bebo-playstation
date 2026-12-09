@@ -197,5 +197,42 @@ create trigger fridge_track_room_orders
 after insert or delete on public.session_orders
 for each row execute function public.track_fridge_room_orders();
 
+-- Backfill existing sales and room orders when an item is first linked to the fridge.
+create or replace function public.backfill_fridge_item_movements()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $
+begin
+  if new.product_id is not null then
+    insert into public.fridge_stock_movements
+      (item_id,movement_type,quantity,period_month,source_table,source_id,created_by)
+    select new.id,'sale',s.quantity,
+      date_trunc('month',s.created_at at time zone 'Africa/Cairo')::date,
+      'sales',s.id,s.created_by
+    from public.sales s
+    where s.product_id=new.product_id
+    on conflict do nothing;
+  end if;
+  if new.menu_item_id is not null then
+    insert into public.fridge_stock_movements
+      (item_id,movement_type,quantity,period_month,source_table,source_id,created_by)
+    select new.id,'room_sale',o.quantity,
+      date_trunc('month',o.created_at at time zone 'Africa/Cairo')::date,
+      'session_orders',o.id,o.created_by
+    from public.session_orders o
+    where o.menu_item_id=new.menu_item_id
+    on conflict do nothing;
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists fridge_backfill_item on public.fridge_inventory_items;
+create trigger fridge_backfill_item
+after insert on public.fridge_inventory_items
+for each row execute function public.backfill_fridge_item_movements();
+
 revoke all on function public.track_fridge_sales() from public;
 revoke all on function public.track_fridge_room_orders() from public;
