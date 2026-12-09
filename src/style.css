@@ -350,3 +350,15 @@ footer {
 .archive-orders small{font-size:10px;color:#71849d}
 .archive-readonly{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:10px;border-top:1px solid #26384d;color:#7f9ab5;font-size:10px}
 @media(max-width:560px){.archive-charges{grid-template-columns:1fr}.archive-card-head h3{font-size:15px}.archive-card-head>strong{font-size:14px}}
+
+
+/* Daily grouping for the session archive */
+.archive-days{display:grid;gap:20px}
+.archive-day{padding:14px;border:1px solid #29415b;border-radius:15px;background:#0b1522}
+.archive-day-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 3px 13px;border-bottom:1px solid #2a3d53;margin-bottom:13px}
+.archive-day-head>div:first-child>span{font-size:10px;color:#75c4ff}
+.archive-day-head h3{font-size:16px;margin:3px 0 0;color:#edf5ff}
+.archive-day-summary{display:grid;gap:3px;text-align:left}
+.archive-day-summary b{font-size:10px;color:#9aabc0}
+.archive-day-summary strong{font-size:16px;color:#8ce1b5;white-space:nowrap}
+@media(max-width:560px){.archive-day{padding:10px}.archive-day-head h3{font-size:13px}.archive-day-summary strong{font-size:13px}}
