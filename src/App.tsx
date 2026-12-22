@@ -126,7 +126,7 @@ export default function App() {
     setError("");
     setLoading(true);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("quick-function", {
+      const { data, error: invokeError } = await supabase.functions.invoke("username-login", {
         body: { username: username.trim().toLowerCase(), password }
       });
       if (invokeError) throw new Error("تعذر الاتصال بخدمة تسجيل الدخول: " + (invokeError.message || "خطأ غير معروف") + (invokeError.name ? " [" + invokeError.name + "]" : ""));
