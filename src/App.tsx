@@ -38,6 +38,10 @@ export default function App() {
   const [newCategoryName, setNewCategoryName] = useState("");
   const [addingDrink, setAddingDrink] = useState(false);
   const [closedInvoice, setClosedInvoice] = useState<any|null>(null);
+  const [pendingInvoice, setPendingInvoice] = useState<any|null>(null);
+  const [invoiceDiscount, setInvoiceDiscount] = useState("0");
+  const [invoiceDiscountReason, setInvoiceDiscountReason] = useState("");
+  const [invoiceSaving, setInvoiceSaving] = useState(false);
   const [archivedSessions, setArchivedSessions] = useState<any[]>([]);
   const [archivedOrders, setArchivedOrders] = useState<Record<string,any[]>>({});
   const [archiveLoading, setArchiveLoading] = useState(false);
@@ -636,19 +640,46 @@ export default function App() {
   async function finishDeviceSession(device:any) {
     const session=activeSessions[device.id];
     if(!session){setDeviceError("سجل الجلسة غير موجود. حدّث الصفحة وحاول مرة أخرى.");return;}
+    if(pendingInvoice?.sessionId===session.id) return;
     const endedAt=new Date();
     const elapsedMs=Math.max(0,endedAt.getTime()-new Date(session.started_at).getTime());
     const playCharge=Math.round((Number(session.hourly_rate)*Math.max(1,elapsedMs/3600000))*100)/100;
-    const drinksCharge=Math.round((sessionOrders[session.id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0)*100)/100;
+    const orders=sessionOrders[session.id]||[];
+    const drinksCharge=Math.round(orders.reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0)*100)/100;
     const totalCharge=Math.round((playCharge+drinksCharge)*100)/100;
-    const {error:closeError}=await supabase.from("device_sessions").update({ended_at:endedAt.toISOString(),play_charge:playCharge,drinks_charge:drinksCharge,total_charge:totalCharge}).eq("id",session.id);
-    if(closeError){setDeviceError("تعذر حفظ حساب وقت اللعب.");return;}
-    const {data,error} = await supabase.from("devices").update({status:"available",session_started_at:null,session_mode:null,session_end_at:null}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(error) {setDeviceError("تم حفظ الحساب لكن تعذر تحديث حالة الجهاز.");return;}
-    setDevices(old=>old.map(d=>d.id===device.id?data:d));
-    setActiveSessions(old=>{const next={...old};delete next[device.id];return next;});
+    setInvoiceDiscount("0"); setInvoiceDiscountReason("");
+    setPendingInvoice({deviceId:device.id,sessionId:session.id,deviceName:device.name,startedAt:session.started_at,endedAt:endedAt.toISOString(),playCharge,drinksCharge,totalCharge,orders});
     setDeviceError("");
-    setClosedInvoice({deviceName:device.name,startedAt:session.started_at,endedAt:endedAt.toISOString(),playCharge,drinksCharge,totalCharge,orders:sessionOrders[session.id]||[]});
+  }
+
+  async function confirmCloseSession() {
+    if(!pendingInvoice) return;
+    const discount=Number(invoiceDiscount);
+    if(!Number.isFinite(discount)||discount<0||discount>pendingInvoice.totalCharge) {
+      setDeviceError("الخصم لازم يكون من صفر وحتى إجمالي الفاتورة."); return;
+    }
+    setInvoiceSaving(true); setDeviceError("");
+    const netTotal=Math.round((pendingInvoice.totalCharge-discount)*100)/100;
+    const {error:closeError}=await supabase.from("device_sessions").update({
+      ended_at:pendingInvoice.endedAt, play_charge:pendingInvoice.playCharge,
+      drinks_charge:pendingInvoice.drinksCharge, total_charge:netTotal,
+      discount_amount:discount, discount_reason:invoiceDiscountReason.trim()||null
+    }).eq("id",pendingInvoice.sessionId).is("ended_at",null);
+    if(closeError) {
+      setDeviceError("تعذر حفظ الفاتورة. تأكد من تنفيذ تحديث قاعدة البيانات الخاص بالخصم.");
+      setInvoiceSaving(false); return;
+    }
+    const {data,error}=await supabase.from("devices").update({
+      status:"available",session_started_at:null,session_mode:null,session_end_at:null
+    }).eq("id",pendingInvoice.deviceId).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
+    if(error) {
+      setDeviceError("تم حفظ الفاتورة لكن تعذر تحديث حالة الجهاز. راجع حالة الجهاز قبل بدء جلسة جديدة.");
+      setInvoiceSaving(false); return;
+    }
+    setDevices(old=>old.map(d=>d.id===pendingInvoice.deviceId?data:d));
+    setActiveSessions(old=>{const next={...old};delete next[pendingInvoice.deviceId];return next;});
+    setClosedInvoice({...pendingInvoice,discountAmount:discount,discountReason:invoiceDiscountReason.trim(),totalCharge:netTotal});
+    setPendingInvoice(null); setInvoiceSaving(false);
   }
 
   function formatElapsed(start:string) {
@@ -859,7 +890,7 @@ export default function App() {
                 return <article className="archive-card" key={session.id}>
                   <div className="archive-card-head"><div><span className="archive-tag">جلسة محفوظة</span><h3>{session.device_name}</h3></div><strong>{Number(session.total_charge||0).toFixed(2)} جنيه</strong></div>
                   <div className="archive-dates"><span>البداية: {new Date(session.started_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</span><span>النهاية: {new Date(session.ended_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</span></div>
-                  <div className="archive-charges"><div><span>حساب اللعب</span><b>{Number(session.play_charge||0).toFixed(2)} ج</b></div><div><span>المشروبات والطلبات</span><b>{Number(session.drinks_charge||0).toFixed(2)} ج</b></div></div>
+                  <div className="archive-charges"><div><span>حساب اللعب</span><b>{Number(session.play_charge||0).toFixed(2)} ج</b></div><div><span>المشروبات والطلبات</span><b>{Number(session.drinks_charge||0).toFixed(2)} ج</b></div></div>{Number(session.discount_amount||0)>0 && <div className="archive-charges"><div><span>الخصم {session.discount_reason?("("+session.discount_reason+")"):""}</span><b>{Number(session.discount_amount).toFixed(2)} ج</b></div></div>}
                   <div className="archive-orders"><b>تفاصيل الطلبات ({orders.length})</b>{orders.length?orders.map((order:any)=><div key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong></div>):<small>لا توجد طلبات في الجلسة.</small>}</div>
                   <div className="archive-readonly"><LockKeyhole size={14}/> سجل محفوظ — للعرض فقط</div>
                 </article>;
@@ -1039,6 +1070,22 @@ export default function App() {
             </div>
           </section>
         </div>}
+        {pendingInvoice && <div className="invoice-overlay" role="presentation" onClick={()=>{if(!invoiceSaving)setPendingInvoice(null);}}>
+          <section className="invoice-modal" role="dialog" aria-modal="true" aria-labelledby="pending-invoice-title" onClick={e=>e.stopPropagation()}>
+            <div className="invoice-modal-head"><div><span>BeBo PlayStation</span><h2 id="pending-invoice-title">مراجعة الحساب قبل إغلاق الروم</h2></div><button type="button" aria-label="إغلاق الحساب" disabled={invoiceSaving} onClick={()=>setPendingInvoice(null)}>×</button></div>
+            <div className="invoice-device-name">{pendingInvoice.deviceName} — الجلسة ما زالت مفتوحة</div>
+            <div className="invoice-dates"><span>بداية: {new Date(pendingInvoice.startedAt).toLocaleString("ar-EG")}</span><span>نهاية الحساب: {new Date(pendingInvoice.endedAt).toLocaleString("ar-EG")}</span></div>
+            <div className="invoice-line"><span>حساب اللعب</span><b>{pendingInvoice.playCharge.toFixed(2)} جنيه</b></div>
+            <div className="invoice-line"><span>المشروبات والطلبات</span><b>{pendingInvoice.drinksCharge.toFixed(2)} جنيه</b></div>
+            {pendingInvoice.orders.length>0 && <div className="invoice-orders"><strong>تفاصيل الطلبات</strong>{pendingInvoice.orders.map((order:any)=><div key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><b>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</b></div>)}</div>}
+            <div className="invoice-line"><span>الإجمالي قبل الخصم</span><b>{pendingInvoice.totalCharge.toFixed(2)} جنيه</b></div>
+            <label className="invoice-discount-field">الخصم (اختياري)<input type="number" min="0" max={pendingInvoice.totalCharge} step="0.01" value={invoiceDiscount} onChange={e=>setInvoiceDiscount(e.target.value)} placeholder="0.00"/></label>
+            <label className="invoice-discount-field">سبب الخصم (اختياري)<input value={invoiceDiscountReason} onChange={e=>setInvoiceDiscountReason(e.target.value)} placeholder="مثال: خصم للزبون"/></label>
+            <div className="invoice-grand-total"><span>المطلوب من الزبون</span><strong>{Math.max(0,pendingInvoice.totalCharge-(Number(invoiceDiscount)||0)).toFixed(2)} جنيه</strong></div>
+            <p className="invoice-pending-note">الروم لن تُغلق إلا بعد الضغط على «تم وتأكيد الإغلاق». يمكنك إغلاق النافذة للرجوع للجلسة.</p>
+            <button className="invoice-close-button" disabled={invoiceSaving} onClick={confirmCloseSession}>{invoiceSaving?"جاري حفظ الفاتورة...":"تم وتأكيد الإغلاق"}</button>
+          </section>
+        </div>}
         {closedInvoice && <div className="invoice-overlay" role="presentation" onClick={()=>setClosedInvoice(null)}>
           <section className="invoice-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-title" onClick={e=>e.stopPropagation()}>
             <div className="invoice-modal-head"><div><span>BeBo PlayStation</span><h2 id="invoice-title">فاتورة الجلسة</h2></div><button aria-label="إغلاق الفاتورة" onClick={()=>setClosedInvoice(null)}>×</button></div>
@@ -1048,6 +1095,7 @@ export default function App() {
             <div className="invoice-line"><span>المشروبات والطلبات</span><b>{closedInvoice.drinksCharge.toFixed(2)} جنيه</b></div>
             {closedInvoice.orders.length>0 && <div className="invoice-orders"><strong>تفاصيل الطلبات</strong>{closedInvoice.orders.map((order:any)=><div key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><b>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</b></div>)}</div>}
             <div className="invoice-grand-total"><span>الإجمالي النهائي</span><strong>{closedInvoice.totalCharge.toFixed(2)} جنيه</strong></div>
+            {Number(closedInvoice.discountAmount||0)>0 && <div className="invoice-line"><span>الخصم {closedInvoice.discountReason?("("+closedInvoice.discountReason+")"):""}</span><b>{Number(closedInvoice.discountAmount).toFixed(2)} جنيه</b></div>}
             <button className="invoice-close-button" onClick={()=>setClosedInvoice(null)}>تم</button>
           </section>
         </div>}
