@@ -42,6 +42,7 @@ values
   ('PS3',80,'available'),
   ('PS4',80,'available'),
   ('PS5',80,'available'),
+  ('PS6',80,'available'),
   ('1VIB',80,'available'),
   ('2VIB',80,'available')
 on conflict (name) do nothing;
