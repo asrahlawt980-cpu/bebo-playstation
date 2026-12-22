@@ -286,11 +286,11 @@ export default function App() {
           const rows = [...(data || [])].sort((a:any,b:any) => {
             const aName = String(a.name || "").trim().toUpperCase();
             const bName = String(b.name || "").trim().toUpperCase();
-            const aVip = /\\bVIP\\b/.test(aName);
-            const bVip = /\\bVIP\\b/.test(bName);
+            const aVip = /\bVIP\b/.test(aName);
+            const bVip = /\bVIP\b/.test(bName);
             if (aVip !== bVip) return aVip ? 1 : -1;
-            const aPs = aName.match(/^PS\\s*([0-9]+)$/);
-            const bPs = bName.match(/^PS\\s*([0-9]+)$/);
+            const aPs = aName.match(/^PS\s*([0-9]+)$/);
+            const bPs = bName.match(/^PS\s*([0-9]+)$/);
             if (aPs && bPs) return Number(aPs[1]) - Number(bPs[1]);
             if (aPs) return -1;
             if (bPs) return 1;
