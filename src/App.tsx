@@ -2,6 +2,16 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
+function cairoDayRange(day: string) {
+  const noonUtc = new Date(day + "T12:00:00Z");
+  const offsetLabel = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", timeZoneName: "shortOffset" }).formatToParts(noonUtc).find(part => part.type === "timeZoneName")?.value || "GMT+2";
+  const match = offsetLabel.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
+  const offset = match ? `${match[1]}${match[2].padStart(2,"0")}:${(match[3] || "00").padStart(2,"0")}` : "+02:00";
+  const [year, month, date] = day.split("-").map(Number);
+  const nextDay = new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0,10);
+  return { start: new Date(`${day}T00:00:00${offset}`).toISOString(), end: new Date(`${nextDay}T00:00:00${offset}`).toISOString() };
+}
+
 export default function App() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -66,6 +76,12 @@ export default function App() {
   const [expensesLoading, setExpensesLoading] = useState(false);
   const [expenseSaving, setExpenseSaving] = useState(false);
   const [expensesError, setExpensesError] = useState("");
+  const [cashReportDate, setCashReportDate] = useState(new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()));
+  const [cashReportSessions, setCashReportSessions] = useState<any[]>([]);
+  const [cashReportSales, setCashReportSales] = useState<any[]>([]);
+  const [cashReportExpenses, setCashReportExpenses] = useState<any[]>([]);
+  const [cashReportLoading, setCashReportLoading] = useState(false);
+  const [cashReportError, setCashReportError] = useState("");
   const [fridgeItems, setFridgeItems] = useState<any[]>([]);
   const [fridgeProducts, setFridgeProducts] = useState<any[]>([]);
   const [fridgeMenuItems, setFridgeMenuItems] = useState<any[]>([]);
@@ -339,6 +355,35 @@ export default function App() {
     loadExpenses();
     return () => { alive = false; };
   }, [profile, activeSection]);
+
+  useEffect(() => {
+    if (!profile || activeSection !== "الخزنة والتقارير") return;
+    let alive = true;
+    async function loadCashReport() {
+      setCashReportLoading(true);
+      setCashReportError("");
+      const range = cairoDayRange(cashReportDate);
+      const [sessionsResult, salesResult, expensesResult] = await Promise.all([
+        supabase.from("device_sessions").select("id,device_name,play_charge,drinks_charge,total_charge,discount_amount,ended_at")
+          .not("ended_at","is",null).gte("ended_at",range.start).lt("ended_at",range.end).order("ended_at",{ascending:false}),
+        supabase.from("sales").select("*").gte("created_at",range.start).lt("created_at",range.end).order("created_at",{ascending:false}),
+        supabase.from("expenses").select("*").gte("created_at",range.start).lt("created_at",range.end).order("created_at",{ascending:false})
+      ]);
+      if (!alive) return;
+      const failures = [
+        sessionsResult.error ? "الجلسات: " + sessionsResult.error.message : "",
+        salesResult.error ? "المبيعات: " + salesResult.error.message : "",
+        expensesResult.error ? "المصروفات: " + expensesResult.error.message : ""
+      ].filter(Boolean);
+      if (failures.length) setCashReportError("تعذر تحميل التقرير بالكامل. " + failures.join(" | "));
+      setCashReportSessions(sessionsResult.data || []);
+      setCashReportSales(salesResult.data || []);
+      setCashReportExpenses(expensesResult.data || []);
+      setCashReportLoading(false);
+    }
+    loadCashReport();
+    return () => { alive = false; };
+  }, [profile, activeSection, cashReportDate]);
 
   useEffect(() => {
     if (!profile || activeSection !== "جرد التلاجة") return;
@@ -804,6 +849,15 @@ export default function App() {
   if (profile) {
     const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},...(isOwner?[{name:"الموظفين",icon:Users}]:[])];
     const CurrentIcon = sections.find(x=>x.name===activeSection)?.icon || LayoutDashboard;
+    const roomRevenue = cashReportSessions.reduce((sum:number,row:any)=>sum+Number(row.total_charge||0),0);
+    const salesAmount = (method:string) => cashReportSales.filter((row:any)=>row.payment_method===method)
+      .reduce((sum:number,row:any)=>sum+Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)),0);
+    const expensesAmount = (method:string) => cashReportExpenses.filter((row:any)=>row.payment_method===method)
+      .reduce((sum:number,row:any)=>sum+Number(row.amount||0),0);
+    const salesCash = salesAmount("cash"), salesCard = salesAmount("card"), salesInstapay = salesAmount("instapay");
+    const expensesCash = expensesAmount("cash"), expensesCard = expensesAmount("card"), expensesInstapay = expensesAmount("instapay");
+    const cashExpected = roomRevenue + salesCash - expensesCash;
+    const reportMoney = (value:number) => value.toLocaleString("ar-EG",{minimumFractionDigits:2,maximumFractionDigits:2});
     const fridgeReportRows = fridgeItems.map((item:any)=>{
       const moves=fridgeMovements.filter((m:any)=>m.item_id===item.id);
       const total=(type:string)=>moves.filter((m:any)=>m.movement_type===type).reduce((sum:number,m:any)=>sum+Number(m.quantity),0);
@@ -1025,6 +1079,44 @@ export default function App() {
             </table></div>}
           </section>
 
+        </div>:activeSection==="الخزنة والتقارير"?<div className="devices-section sales-section cash-report-section">
+          <div className="devices-intro"><div><h2>الخزنة والتقارير</h2><p>ملخص الإيرادات والمصروفات ورصيد النقدية المتوقع حسب اليوم.</p></div></div>
+          <div className="fridge-toolbar">
+            <label>تاريخ التقرير<input type="date" value={cashReportDate} onChange={e=>setCashReportDate(e.target.value)}/></label>
+            <span>إيرادات الرومات تُحسب نقدي داخل الخزنة، حتى لو التحصيل الفعلي كان بفيزا.</span>
+          </div>
+          {cashReportError && <div className="device-error" role="alert">{cashReportError}</div>}
+          {cashReportLoading?<div className="devices-loading">جاري تحميل تقرير الخزنة...</div>:<>
+            <div className="sales-summary-grid">
+              <div className="sales-summary-card"><span>إيرادات الرومات</span><strong>{reportMoney(roomRevenue)} ج</strong><small>{cashReportSessions.length} جلسة مقفولة</small></div>
+              <div className="sales-summary-card"><span>المبيعات النقدية</span><strong>{reportMoney(salesCash)} ج</strong></div>
+              <div className="sales-summary-card"><span>المصروفات النقدية</span><strong>{reportMoney(expensesCash)} ج</strong></div>
+              <div className="sales-summary-card"><span>رصيد النقدية المتوقع</span><strong>{reportMoney(cashExpected)} ج</strong><small>الرومات + المبيعات النقدية − المصروفات النقدية</small></div>
+            </div>
+            <section className="sales-history-panel">
+              <div className="sales-panel-title"><h3>تفصيل المبيعات</h3><span>إجمالي {reportMoney(salesCash+salesCard+salesInstapay)} جنيه</span></div>
+              <div className="sales-summary-grid">
+                <div className="sales-summary-card"><span>نقدي</span><strong>{reportMoney(salesCash)} ج</strong></div>
+                <div className="sales-summary-card"><span>فيزا / بطاقة</span><strong>{reportMoney(salesCard)} ج</strong></div>
+                <div className="sales-summary-card"><span>إنستا باي</span><strong>{reportMoney(salesInstapay)} ج</strong></div>
+              </div>
+            </section>
+            <section className="sales-history-panel">
+              <div className="sales-panel-title"><h3>تفصيل المصروفات</h3><span>إجمالي {reportMoney(expensesCash+expensesCard+expensesInstapay)} جنيه</span></div>
+              <div className="sales-summary-grid">
+                <div className="sales-summary-card"><span>نقدي</span><strong>{reportMoney(expensesCash)} ج</strong></div>
+                <div className="sales-summary-card"><span>فيزا / بطاقة</span><strong>{reportMoney(expensesCard)} ج</strong></div>
+                <div className="sales-summary-card"><span>إنستا باي</span><strong>{reportMoney(expensesInstapay)} ج</strong></div>
+              </div>
+            </section>
+            <section className="sales-history-panel">
+              <div className="sales-panel-title"><h3>إيرادات الرومات المقفولة</h3><span>المبلغ الصافي بعد الخصم</span></div>
+              {cashReportSessions.length===0?<div className="devices-loading">لا توجد جلسات مقفولة في هذا اليوم.</div>:<div className="sales-table-wrap"><table className="sales-table">
+                <thead><tr><th>الروم</th><th>اللعب</th><th>الطلبات</th><th>الخصم</th><th>الإيراد</th><th>وقت الإغلاق</th></tr></thead>
+                <tbody>{cashReportSessions.map((row:any)=><tr key={row.id}><td>{row.device_name}</td><td>{reportMoney(Number(row.play_charge||0))} ج</td><td>{reportMoney(Number(row.drinks_charge||0))} ج</td><td>{reportMoney(Number(row.discount_amount||0))} ج</td><td className="sales-total-cell">{reportMoney(Number(row.total_charge||0))} ج</td><td>{new Date(row.ended_at).toLocaleTimeString("ar-EG",{timeZone:"Africa/Cairo"})}</td></tr>)}</tbody>
+              </table></div>}
+            </section>
+          </>}
         </div>:activeSection==="الموظفين" && isOwner?<div className="devices-section employees-section">
           <div className="devices-intro"><div><h2>إدارة الموظفين</h2><p>إضافة الحسابات وتعديل بياناتها والتحكم في تفعيلها — المالك فقط.</p></div><span>{employees.length} موظف</span></div>
           {employeeError && <div className="device-error" role="alert">{employeeError}</div>}
