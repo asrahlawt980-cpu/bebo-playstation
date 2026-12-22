@@ -129,7 +129,7 @@ export default function App() {
       const { data, error: invokeError } = await supabase.functions.invoke("quick-function", {
         body: { username: username.trim().toLowerCase(), password }
       });
-      if (invokeError) throw new Error("خدمة تسجيل الدخول غير منشورة أو تعذر الاتصال بها.");
+      if (invokeError) throw new Error("تعذر الاتصال بخدمة تسجيل الدخول: " + (invokeError.message || "خطأ غير معروف") + (invokeError.name ? " [" + invokeError.name + "]" : ""));
       if (data?.error) throw new Error(data.error);
       if (!data?.session?.access_token || !data?.session?.refresh_token || !data?.profile) {
         throw new Error("استجابة تسجيل الدخول غير مكتملة.");
