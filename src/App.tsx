@@ -661,6 +661,20 @@ export default function App() {
     setEmployeeLoading(false);
   }
 
+  async function clearTestEmployees() {
+    if (!isOwner || !window.confirm("تأكيد حذف جميع حسابات الموظفين الحالية؟ سيتم الحفاظ على حساب المالك، ولا يمكن التراجع عن الحذف.")) return;
+    setEmployeeSaving(true); setEmployeeError(""); setEmployeeNotice("");
+    const { data, error } = await supabase.functions.invoke("employee-management", { body: { action: "clear_all_employees" } });
+    if (error || data?.error) {
+      setEmployeeError(data?.error || "تعذر حذف حسابات الموظفين.");
+    } else {
+      setEmployees([]);
+      setEditingEmployee(null); setEmployeeName(""); setEmployeeUsername(""); setEmployeePassword("");
+      setEmployeeNotice("تم حذف " + (data?.deleted ?? 0) + " حساب موظف تجريبي. حساب المالك محفوظ.");
+    }
+    setEmployeeSaving(false);
+  }
+
   async function saveEmployee(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!isOwner) return;
@@ -966,7 +980,7 @@ export default function App() {
             <div className="sales-form-footer"><strong>{editingEmployee?"تعديل بيانات الحساب":"إنشاء حساب بصلاحية موظف"}</strong><button type="submit" disabled={employeeSaving}>{employeeSaving?"جاري الحفظ...":editingEmployee?"حفظ التعديلات":"إضافة الموظف"}</button></div>
           </form>
           <section className="sales-history-panel">
-            <div className="sales-panel-title"><h3>حسابات الموظفين</h3><button type="button" className="employee-refresh" onClick={loadEmployees}>تحديث القائمة</button></div>
+            <div className="sales-panel-title"><h3>حسابات الموظفين</h3><div className="employee-actions"><button type="button" className="employee-refresh" onClick={loadEmployees}>تحديث القائمة</button><button type="button" className="employee-refresh" onClick={clearTestEmployees} disabled={employeeSaving || employeeLoading}>مسح الحسابات التجريبية</button></div></div>
             {employeeLoading?<div className="devices-loading">جاري تحميل الموظفين...</div>:employees.length===0?<div className="devices-loading">لا يوجد موظفون مضافون حتى الآن.</div>:<div className="sales-table-wrap"><table className="sales-table employee-table">
               <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة المرور</th><th>الصلاحية</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
               <tbody>{employees.map((employee:any)=><tr key={employee.id}><td>{employee.full_name}</td><td>{employee.username}</td><td><span className="employee-password-hidden">مخفية لأمان الحساب</span></td><td>موظف</td><td><span className={employee.is_active?"employee-active":"employee-inactive"}>{employee.is_active?"نشط":"موقوف"}</span></td><td><div className="employee-actions"><button type="button" onClick={()=>startEditEmployee(employee)}>تعديل / تغيير كلمة المرور</button><button type="button" onClick={()=>toggleEmployee(employee)}>{employee.is_active?"إيقاف":"تفعيل"}</button></div></td></tr>)}</tbody>
