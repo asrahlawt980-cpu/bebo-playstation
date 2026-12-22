@@ -670,7 +670,9 @@ export default function App() {
     } else {
       setEmployees([]);
       setEditingEmployee(null); setEmployeeName(""); setEmployeeUsername(""); setEmployeePassword("");
-      setEmployeeNotice("تم حذف " + (data?.deleted ?? 0) + " حساب موظف تجريبي. حساب المالك محفوظ.");
+      const removed = data?.deletedProfiles ?? 0;
+      const leftovers = data?.authCleanupFailures?.length ?? 0;
+      setEmployeeNotice("تم تنظيف " + removed + " سجل موظف قديم من قاعدة البيانات. حساب المالك محفوظ." + (leftovers ? " تعذر حذف " + leftovers + " حساب دخول قديم، لكنه لم يعد يحجز اسم المستخدم داخل النظام." : ""));
     }
     setEmployeeSaving(false);
   }
