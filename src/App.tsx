@@ -66,6 +66,7 @@ export default function App() {
   const [fridgeStocktakeItems, setFridgeStocktakeItems] = useState<any[]>([]);
   const [fridgeMonth, setFridgeMonth] = useState(new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit"}).format(new Date()));
   const [fridgeNewName, setFridgeNewName] = useState("");
+  const [fridgeNewOpeningQuantity, setFridgeNewOpeningQuantity] = useState("0");
   const [fridgeNewProductId, setFridgeNewProductId] = useState("");
   const [fridgeNewMenuId, setFridgeNewMenuId] = useState("");
   const [fridgeMovementItemId, setFridgeMovementItemId] = useState("");
@@ -385,24 +386,36 @@ export default function App() {
 
   async function addFridgeItem() {
     if (!isAdmin) { setFridgeError("إضافة أصناف الجرد متاحة للأدمن فقط."); return; }
-    const product = fridgeProducts.find(x=>x.id===fridgeNewProductId);
-    const menu = fridgeMenuItems.find(x=>x.id===fridgeNewMenuId);
-    const name = fridgeNewName.trim() || menu?.name_ar || product?.name || "";
-    if (!name) {
-      setFridgeError("اكتب اسم الصنف الأول.");
-      return;
+    const name = fridgeNewName.trim();
+    const openingQuantity = Number(fridgeNewOpeningQuantity);
+    if (!name) { setFridgeError("اكتب اسم الصنف الأول."); return; }
+    if (!Number.isInteger(openingQuantity) || openingQuantity < 0) {
+      setFridgeError("اكتب عددًا صحيحًا من صفر أو أكثر."); return;
     }
     setFridgeSaving(true); setFridgeError("");
+    const {data:userData}=await supabase.auth.getUser();
     const {data,error} = await supabase.from("fridge_inventory_items").insert({
-      name, product_id:product?.id || null, menu_item_id:menu?.id || null, is_active:true
+      name, product_id:null, menu_item_id:null, is_active:true
     }).select("*").single();
     if (error) {
-      setFridgeError(error.code==="23505"?"المنتج أو صنف المنيو مربوط بالفعل بصنف في جرد التلاجة.":"تعذر إضافة الصنف. راجع صلاحيات قاعدة البيانات.");
-    } else {
-      setFridgeItems(old=>[...old,data].sort((a,b)=>a.name.localeCompare(b.name,"ar")));
-      setFridgeMovementItemId(old=>old || data.id);
-      setFridgeNewName(""); setFridgeNewProductId(""); setFridgeNewMenuId("");
+      setFridgeError(error.code==="23505"?"الصنف موجود بالفعل في جرد التلاجة.":"تعذر إضافة الصنف. راجع صلاحيات قاعدة البيانات.");
+      setFridgeSaving(false);
+      return;
     }
+    setFridgeItems(old=>[...old,data].sort((a,b)=>a.name.localeCompare(b.name,"ar")));
+    setFridgeMovementItemId(old=>old || data.id);
+    if (openingQuantity > 0) {
+      const {data:movement,error:movementError}=await supabase.from("fridge_stock_movements").insert({
+        item_id:data.id, movement_type:"opening", quantity:openingQuantity,
+        period_month:fridgeMonth+"-01", created_by:userData.user?.id
+      }).select("*").single();
+      if (movementError) {
+        setFridgeError("اتضاف الصنف، لكن تعذر حفظ رصيد البداية. استخدم إضافة كمية لتسجيل العدد.");
+      } else {
+        setFridgeMovements(old=>[...old,movement].sort((a,b)=>a.created_at.localeCompare(b.created_at)));
+      }
+    }
+    setFridgeNewName(""); setFridgeNewOpeningQuantity("0");
     setFridgeSaving(false);
   }
 
@@ -854,20 +867,13 @@ export default function App() {
             <span>كل شهر له رصيد أول مدة تسجله بنفسك، ومفيش ترحيل تلقائي من الشهر السابق.</span>
           </div>
           {isAdmin && <section className="fridge-panel">
-            <div className="sales-panel-title"><h3>تحديد أصناف التلاجة</h3><span>اربط الصنف بالمبيعات أو المنيو عشان الخصم يبقى تلقائي</span></div>
+            <div className="sales-panel-title"><h3>إضافة صنف للتلاجة</h3><span>اكتب الاسم والعدد الموجود حاليًا</span></div>
             <div className="fridge-add-grid">
-              <input value={fridgeNewName} onChange={e=>setFridgeNewName(e.target.value)} placeholder="اسم الصنف (مثال: مياه صغيرة)"/>
-              <select value={fridgeNewProductId} onChange={e=>setFridgeNewProductId(e.target.value)}>
-                <option value="">منتج المبيعات (اختياري)</option>
-                {fridgeProducts.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-              <select value={fridgeNewMenuId} onChange={e=>setFridgeNewMenuId(e.target.value)}>
-                <option value="">صنف المنيو للرومات (اختياري)</option>
-                {fridgeMenuItems.map((m:any)=><option key={m.id} value={m.id}>{m.name_ar} — {m.category_ar}</option>)}
-              </select>
-              <button type="button" disabled={fridgeSaving} onClick={addFridgeItem}>{fridgeSaving?"جاري الحفظ...":"إضافة صنف للجرد"}</button>
+              <input value={fridgeNewName} onChange={e=>setFridgeNewName(e.target.value)} placeholder="اسم الصنف (مثال: برتقال)" required/>
+              <input type="number" min="0" step="1" value={fridgeNewOpeningQuantity} onChange={e=>setFridgeNewOpeningQuantity(e.target.value)} placeholder="العدد الموجود" required/>
+              <button type="button" disabled={fridgeSaving} onClick={addFridgeItem}>{fridgeSaving?"جاري الحفظ...":"إضافة الصنف والعدد"}</button>
             </div>
-            <small className="fridge-note">تقدر تضيف أي صنف بالاسم فقط. ربطه بالمبيعات أو منيو الرومات اختياري، والربط بيخلي الخصم من المبيعات أو الطلبات تلقائيًا؛ أما الصنف غير المربوط فتسجل حركته يدويًا.</small>
+            <small className="fridge-note">تقدر تضيف أي صنف بالاسم والعدد، وبعد كده تزود كميته من قسم إضافة كمية للتلاجة.</small>
           </section>}
           <section className="fridge-panel">
             <div className="sales-panel-title"><h3>إضافة كمية للتلاجة</h3><span>اختار الصنف واكتب الكمية اللي دخلت التلاجة</span></div>
