@@ -25,6 +25,9 @@ export default function App() {
   const [newPassword, setNewPassword] = useState("");
   const [notice, setNotice] = useState("");
   const [activeSection, setActiveSection] = useState(() => { try { const saved = localStorage.getItem("bebo_active_section"); return saved || "الرئيسية"; } catch { return "الرئيسية"; } });
+  const [dashboardStats, setDashboardStats] = useState({devices:0,activeSessions:0,sales:0,net:0});
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardError, setDashboardError] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [devices, setDevices] = useState<{id:string;name:string;hourly_rate:number;status:string;session_started_at?:string|null;session_mode?:string|null;session_end_at?:string|null}[]>([]);
   const [deviceLoading, setDeviceLoading] = useState(false);
@@ -225,6 +228,48 @@ export default function App() {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (!profile || activeSection !== "الرئيسية") return;
+    let alive = true;
+    async function loadDashboard() {
+      setDashboardLoading(true);
+      setDashboardError("");
+      const today = new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+      const range = cairoDayRange(today);
+      const [devicesResult, activeResult, salesResult, sessionsResult, expensesResult] = await Promise.all([
+        supabase.from("devices").select("id"),
+        supabase.from("device_sessions").select("id").is("ended_at",null),
+        supabase.from("sales").select("total_amount,unit_price,quantity").gte("created_at",range.start).lt("created_at",range.end),
+        supabase.from("device_sessions").select("total_charge").not("ended_at","is",null).gte("ended_at",range.start).lt("ended_at",range.end),
+        supabase.from("expenses").select("amount").gte("created_at",range.start).lt("created_at",range.end)
+      ]);
+      if (!alive) return;
+      const failures = [
+        devicesResult.error ? "الأجهزة" : "",
+        activeResult.error ? "الجلسات النشطة" : "",
+        salesResult.error ? "المبيعات" : "",
+        sessionsResult.error ? "إيرادات الرومات" : "",
+        expensesResult.error ? "المصروفات" : ""
+      ].filter(Boolean);
+      if (failures.length) {
+        setDashboardError("تعذر تحميل بعض مؤشرات الرئيسية: " + failures.join("، "));
+      } else {
+        const salesTotal = (salesResult.data||[]).reduce((sum:number,row:any)=>sum+Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)),0);
+        const roomTotal = (sessionsResult.data||[]).reduce((sum:number,row:any)=>sum+Number(row.total_charge||0),0);
+        const expenseTotal = (expensesResult.data||[]).reduce((sum:number,row:any)=>sum+Number(row.amount||0),0);
+        setDashboardStats({
+          devices:(devicesResult.data||[]).length,
+          activeSessions:(activeResult.data||[]).length,
+          sales:salesTotal,
+          net:roomTotal+salesTotal-expenseTotal
+        });
+      }
+      setDashboardLoading(false);
+    }
+    loadDashboard();
+    return ()=>{alive=false;};
+  }, [profile, activeSection]);
 
   useEffect(() => {
     if (!profile || !["الأجهزة","منيو بيبو"].includes(activeSection)) return;
@@ -881,11 +926,12 @@ export default function App() {
         {activeSection==="الرئيسية"?<>
           <div className="dashboard-welcome"><div><span>لوحة التحكم</span><h2>كل شغلك في مكان واحد 🎮</h2><p>تابع الأجهزة والجلسات والمبيعات وإدارة المكان بسهولة.</p></div><Gamepad2 className="welcome-gamepad" size={72}/></div>
           <div className="section-heading"><div><h2>نظرة عامة</h2><p>ملخص أقسام النظام</p></div></div>
+          {dashboardError && <div className="device-error" role="alert">{dashboardError}</div>}
           <div className="stats-grid">
-            <div className="stat-card"><Monitor/><span>الأجهزة</span><strong>—</strong><small>بانتظار إضافة الأجهزة</small></div>
-            <div className="stat-card"><Timer/><span>الجلسات النشطة</span><strong>—</strong><small>متابعة وقت اللعب</small></div>
-            <div className="stat-card"><ShoppingCart/><span>مبيعات اليوم</span><strong>—</strong><small>إجمالي المبيعات</small></div>
-            <div className="stat-card"><Wallet/><span>صافي اليوم</span><strong>—</strong><small>بعد المصروفات</small></div>
+            <div className="stat-card"><Monitor/><span>الأجهزة</span><strong>{dashboardLoading?"...":dashboardStats.devices}</strong><small>إجمالي الأجهزة المسجلة</small></div>
+            <div className="stat-card"><Timer/><span>الجلسات النشطة</span><strong>{dashboardLoading?"...":dashboardStats.activeSessions}</strong><small>جلسات مفتوحة حاليًا</small></div>
+            <div className="stat-card"><ShoppingCart/><span>مبيعات اليوم</span><strong>{dashboardLoading?"...":reportMoney(dashboardStats.sales)+" ج"}</strong><small>المبيعات المباشرة اليوم</small></div>
+            <div className="stat-card"><Wallet/><span>صافي اليوم</span><strong>{dashboardLoading?"...":reportMoney(dashboardStats.net)+" ج"}</strong><small>إيرادات الرومات والمبيعات بعد المصروفات</small></div>
           </div>
           <div className="section-heading"><div><h2>الوصول السريع</h2><p>اختار القسم اللي عايز تشتغل عليه</p></div></div>
           <div className="quick-grid">{sections.slice(1).map(item=>{const Icon=item.icon;return <button className="quick-card" key={item.name} onClick={()=>setActiveSection(item.name)}><Icon size={23}/><b>{item.name}</b><small>فتح القسم ←</small></button>;})}</div>
