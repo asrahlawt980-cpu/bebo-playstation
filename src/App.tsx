@@ -93,6 +93,8 @@ export default function App() {
   const [fridgeMonth, setFridgeMonth] = useState(new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit"}).format(new Date()));
   const [fridgeNewName, setFridgeNewName] = useState("");
   const [fridgeNewOpeningQuantity, setFridgeNewOpeningQuantity] = useState("0");
+  const [fridgeNewPrice, setFridgeNewPrice] = useState("");
+  const [fridgeNewCategory, setFridgeNewCategory] = useState("");
   const [fridgeNewProductId, setFridgeNewProductId] = useState("");
   const [fridgeNewMenuId, setFridgeNewMenuId] = useState("");
   const [fridgeMovementItemId, setFridgeMovementItemId] = useState("");
@@ -485,21 +487,37 @@ export default function App() {
     if (!isAdmin) { setFridgeError("إضافة أصناف الجرد متاحة للأدمن فقط."); return; }
     const name = fridgeNewName.trim();
     const openingQuantity = Number(fridgeNewOpeningQuantity);
+    const price = Number(fridgeNewPrice);
+    const category = fridgeNewCategory.trim();
     if (!name) { setFridgeError("اكتب اسم الصنف الأول."); return; }
+    if (!category) { setFridgeError("اختار قسم الصنف في المنيو."); return; }
+    if (fridgeNewPrice.trim() === "" || !Number.isFinite(price) || price < 0) {
+      setFridgeError("اكتب سعرًا صحيحًا للصنف."); return;
+    }
     if (!Number.isInteger(openingQuantity) || openingQuantity < 0) {
       setFridgeError("اكتب عددًا صحيحًا من صفر أو أكثر."); return;
     }
     setFridgeSaving(true); setFridgeError("");
     const {data:userData}=await supabase.auth.getUser();
+    const {data:menuItem,error:menuError}=await supabase.from("bebo_menu").insert({
+      name_ar:name, category_ar:category, price, is_active:true
+    }).select("id,category_ar,name_ar,price,is_active").single();
+    if (menuError) {
+      setFridgeError(menuError.code==="23505"?"الصنف موجود بالفعل في نفس قسم المنيو.":"تعذر إضافة الصنف للمنيو. راجع البيانات والصلاحيات.");
+      setFridgeSaving(false);
+      return;
+    }
     const {data,error} = await supabase.from("fridge_inventory_items").insert({
-      name, product_id:null, menu_item_id:null, is_active:true
+      name, product_id:null, menu_item_id:menuItem.id, is_active:true
     }).select("*").single();
     if (error) {
-      setFridgeError(error.code==="23505"?"الصنف موجود بالفعل في جرد التلاجة.":"تعذر إضافة الصنف. راجع صلاحيات قاعدة البيانات.");
+      await supabase.from("bebo_menu").delete().eq("id",menuItem.id);
+      setFridgeError(error.code==="23505"?"الصنف موجود بالفعل في جرد التلاجة. لم يتم الاحتفاظ بإضافة المنيو.":"تعذر ربط الصنف بجرد التلاجة، وتم التراجع عن إضافته للمنيو.");
       setFridgeSaving(false);
       return;
     }
     setFridgeItems(old=>[...old,data].sort((a,b)=>a.name.localeCompare(b.name,"ar")));
+    setFridgeMenuItems(old=>[...old,menuItem].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
     setFridgeMovementItemId(old=>old || data.id);
     if (openingQuantity > 0) {
       const {data:movement,error:movementError}=await supabase.from("fridge_stock_movements").insert({
@@ -507,12 +525,13 @@ export default function App() {
         period_month:fridgeMonth+"-01", created_by:userData.user?.id
       }).select("*").single();
       if (movementError) {
-        setFridgeError("اتضاف الصنف، لكن تعذر حفظ رصيد البداية. استخدم إضافة كمية لتسجيل العدد.");
+        setFridgeError("اتضاف الصنف للمنيو والجرد، لكن تعذر حفظ رصيد البداية. استخدم إضافة كمية لتسجيل العدد.");
       } else {
         setFridgeMovements(old=>[...old,movement].sort((a,b)=>a.created_at.localeCompare(b.created_at)));
       }
     }
     setFridgeNewName(""); setFridgeNewOpeningQuantity("0");
+    setFridgeNewPrice(""); setFridgeNewCategory("");
     setFridgeSaving(false);
   }
 
@@ -1007,13 +1026,18 @@ export default function App() {
             <span>كل شهر له رصيد أول مدة تسجله بنفسك، ومفيش ترحيل تلقائي من الشهر السابق.</span>
           </div>
           {isAdmin && <section className="fridge-panel">
-            <div className="sales-panel-title"><h3>إضافة صنف للتلاجة</h3><span>اكتب الاسم والعدد الموجود حاليًا</span></div>
+            <div className="sales-panel-title"><h3>إضافة صنف جديد للمنيو والجرد</h3><span>الصنف هيتربط تلقائيًا بين المنيو ومخزون التلاجة</span></div>
             <div className="fridge-add-grid">
-              <input value={fridgeNewName} onChange={e=>setFridgeNewName(e.target.value)} placeholder="اسم الصنف (مثال: برتقال)" required/>
-              <input type="number" min="0" step="1" value={fridgeNewOpeningQuantity} onChange={e=>setFridgeNewOpeningQuantity(e.target.value)} placeholder="العدد الموجود" required/>
-              <button type="button" disabled={fridgeSaving} onClick={addFridgeItem}>{fridgeSaving?"جاري الحفظ...":"إضافة الصنف والعدد"}</button>
+              <input value={fridgeNewName} onChange={e=>setFridgeNewName(e.target.value)} placeholder="اسم الصنف (مثال: مياه)" required/>
+              <select value={fridgeNewCategory} onChange={e=>setFridgeNewCategory(e.target.value)} required>
+                <option value="">اختار قسم المنيو</option>
+                {[...new Set(fridgeMenuItems.map((item:any)=>item.category_ar))].map((category:any)=><option key={category} value={category}>{category}</option>)}
+              </select>
+              <input type="number" min="0" step="0.5" value={fridgeNewPrice} onChange={e=>setFridgeNewPrice(e.target.value)} placeholder="السعر بالجنيه" required/>
+              <input type="number" min="0" step="1" value={fridgeNewOpeningQuantity} onChange={e=>setFridgeNewOpeningQuantity(e.target.value)} placeholder="العدد الموجود حاليًا" required/>
+              <button type="button" disabled={fridgeSaving} onClick={addFridgeItem}>{fridgeSaving?"جاري الحفظ...":"إضافة للمنيو والجرد"}</button>
             </div>
-            <small className="fridge-note">تقدر تضيف أي صنف بالاسم والعدد، وبعد كده تزود كميته من قسم إضافة كمية للتلاجة.</small>
+            <small className="fridge-note">هتحدد السعر والقسم والعدد وقت الإضافة. وتقدر تعدّل سعر أي صنف بعد كده من قسم منيو بيبو.</small>
           </section>}
           <section className="fridge-panel">
             <div className="sales-panel-title"><h3>إضافة كمية للتلاجة</h3><span>اختار الصنف واكتب الكمية اللي دخلت التلاجة</span></div>
