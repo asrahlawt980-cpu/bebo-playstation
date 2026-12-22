@@ -425,3 +425,17 @@ footer {
  .fridge-save-count{width:100%}
 }
 @media(max-width:380px){.fridge-count-grid{grid-template-columns:1fr}}
+
+
+/* Owner-only employee management */
+.employees-section{display:grid;gap:16px}
+.employee-notice{padding:11px 14px;border:1px solid #276047;border-radius:10px;background:#10271f;color:#9de0b7;font-size:12px}
+.employee-cancel,.employee-refresh{padding:8px 12px;border:1px solid #34516d;border-radius:8px;background:#14263a;color:#c6d9eb;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.employee-table{min-width:720px}
+.employee-active,.employee-inactive{display:inline-block;padding:4px 9px;border-radius:20px;font-size:10px;font-weight:800}
+.employee-active{background:#123526;color:#8ce1b5}
+.employee-inactive{background:#3a2025;color:#ff9ca5}
+.employee-actions{display:flex;gap:7px}
+.employee-actions button{padding:6px 10px;border:1px solid #34516d;border-radius:7px;background:#14263a;color:#cfe3f5;font:inherit;font-size:10px;cursor:pointer}
+.employee-actions button:last-child{border-color:#704047;color:#ffb0b5}
+@media(max-width:650px){.employee-actions{flex-direction:column}.employee-actions button{width:100%}}
