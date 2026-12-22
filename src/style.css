@@ -329,6 +329,7 @@ footer {
 .invoice-orders b{color:#8ce1b5;white-space:nowrap}
 .invoice-grand-total{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:15px;padding:14px;border:1px solid #286044;border-radius:11px;background:#102b22;color:#b8e8ce;font-size:13px}
 .invoice-grand-total strong{font-size:18px;color:#8ce1b5}
+.invoice-discount-field{display:grid;gap:7px;margin-top:12px;color:#b9cbe0;font-size:12px;font-weight:700}.invoice-discount-field input{width:100%;min-width:0;padding:11px 12px;border:1px solid #344b65;border-radius:9px;background:#0a1421;color:#edf5ff;font:inherit;outline:none}.invoice-discount-field input:focus{border-color:#48a9e8}.invoice-pending-note{margin:12px 0 0;color:#f0c879;font-size:11px;line-height:1.7}
 .invoice-close-button{width:100%;margin-top:15px;padding:12px;border:1px solid #2676a9;border-radius:10px;background:#0d3a5d;color:#c5e7ff;font:inherit;font-weight:800;cursor:pointer}
 
 
