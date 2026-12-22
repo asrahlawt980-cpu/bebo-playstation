@@ -682,8 +682,8 @@ export default function App() {
     setPendingInvoice(null); setInvoiceSaving(false);
   }
 
-  function formatElapsed(start:string) {
-    const seconds=Math.max(0,Math.floor((clockNow-new Date(start).getTime())/1000));
+  function formatElapsed(start:string, at=clockNow) {
+    const seconds=Math.max(0,Math.floor((at-new Date(start).getTime())/1000));
     return [Math.floor(seconds/3600),Math.floor((seconds%3600)/60),seconds%60].map(n=>String(n).padStart(2,"0")).join(":");
   }
 
@@ -842,7 +842,7 @@ export default function App() {
             <div className="device-card-head"><div className="device-icon"><Monitor/></div><span className={device.status==="available"?"device-status available":device.status==="maintenance"?"device-status maintenance":"device-status busy"}>{device.status==="available"?"متاح":device.status==="maintenance"?"صيانة":"مشغول"}</span></div>
             <h3>{device.name}</h3><p>سعر الساعة</p>
             <div className="device-price-edit"><input type="text" inputMode="decimal" value={devicePrices[device.id]??String(device.hourly_rate)} onChange={e=>setDevicePrices(old=>({...old,[device.id]:e.target.value}))}/><b>جنيه</b><button disabled={savingDevice===device.id} onClick={()=>saveDevice(device.id)}>{savingDevice===device.id?"حفظ...":"حفظ السعر"}</button></div>
-            {device.status==="busy" && device.session_started_at ? <div className="session-live"><strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {formatElapsed(device.session_started_at)}</span><span>حساب اللعب الحالي: {((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,(clockNow-new Date(device.session_started_at).getTime())/3600000)).toFixed(2)} جنيه</span>{device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatRemaining(device.session_end_at)}</span>}
+            {device.status==="busy" && device.session_started_at ? <div className="session-live"><strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {formatElapsed(device.session_started_at,pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow)}</span><span>حساب اللعب الحالي: {((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,((pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow)-new Date(device.session_started_at).getTime())/3600000)).toFixed(2)} جنيه</span>{device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatRemaining(device.session_end_at)}</span>}
               {activeSessions[device.id] && <div className="room-orders"><b>طلبات الروم</b>{(sessionOrders[activeSessions[device.id].id]||[]).map((order:any)=><div className="room-order" key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong><button onClick={()=>removeDrink(activeSessions[device.id].id,order.id)}>×</button></div>)}
               <div className="drink-add"><button type="button" onClick={()=>{setSelectedDrinks(old=>({...old,[device.id]:""}));setDrinkQuantity("1");setDrinkModalDeviceId(device.id);}}>＋ إضافة مشروب للروم</button></div>
               <div className="room-total"><span>إجمالي الطلبات</span><b>{(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0).toFixed(2)} ج</b></div>
