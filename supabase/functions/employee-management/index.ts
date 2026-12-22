@@ -42,23 +42,42 @@ Deno.serve(async (req) => {
     const action = String(body.action || "");
 
     if (action === "clear_all_employees") {
+      // Remove non-owner profile rows first so stale usernames cannot block new accounts.
       const { data: oldEmployees, error: listError } = await admin.from("profiles")
         .select("id").neq("role", "owner");
       if (listError) return reply({ error: "تعذر قراءة حسابات الموظفين قبل المسح.", details: listError.message }, 500);
 
-      let deleted = 0;
-      const failures: string[] = [];
-      for (const employee of oldEmployees || []) {
-        const { error: deleteError } = await admin.auth.admin.deleteUser(employee.id);
+      const ids = (oldEmployees || []).map((employee: { id: string }) => employee.id);
+      if (ids.length === 0) {
+        return reply({ success: true, deletedProfiles: 0, deletedAuthUsers: 0, authCleanupFailures: [], message: "لا توجد سجلات موظفين قديمة." });
+      }
+
+      const { data: removedProfiles, error: profileDeleteError } = await admin.from("profiles")
+        .delete().neq("role", "owner").select("id");
+      if (profileDeleteError) {
+        console.error("employee profile cleanup error:", profileDeleteError);
+        return reply({ error: "تعذر حذف سجلات الموظفين من قاعدة البيانات.", details: profileDeleteError.message, code: profileDeleteError.code }, 500);
+      }
+
+      let deletedAuthUsers = 0;
+      const authCleanupFailures: string[] = [];
+      for (const employee of ids) {
+        const { error: deleteError } = await admin.auth.admin.deleteUser(employee);
         if (deleteError) {
-          console.error("employee cleanup delete error:", employee.id, deleteError);
-          failures.push(employee.id + ": " + deleteError.message);
+          console.error("employee auth cleanup error:", employee, deleteError);
+          authCleanupFailures.push(employee + ": " + deleteError.message);
         } else {
-          deleted++;
+          deletedAuthUsers++;
         }
       }
-      if (failures.length) return reply({ error: "تم حذف بعض الحسابات فقط. راجع تفاصيل العملية.", deleted, failures }, 500);
-      return reply({ success: true, deleted, message: "تم حذف جميع حسابات الموظفين التجريبية مع الحفاظ على حساب المالك." });
+
+      return reply({
+        success: true,
+        deletedProfiles: (removedProfiles || []).length,
+        deletedAuthUsers,
+        authCleanupFailures,
+        message: "تم حذف سجلات الموظفين القديمة. حساب المالك محفوظ."
+      });
     }
 
     if (action === "list") {
