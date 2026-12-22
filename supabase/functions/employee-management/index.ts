@@ -60,15 +60,16 @@ Deno.serve(async (req) => {
       const { data: created, error: createError } = await admin.auth.admin.createUser({
         email, password, email_confirm: true, user_metadata: { full_name, username }
       });
-      if (createError || !created.user) return reply({ error: createError?.message?.includes("already") ? "اسم المستخدم مستخدم بالفعل." : "تعذر إنشاء حساب الموظف." }, 400);
+      if (createError || !created.user) { console.error("employee create auth error:", createError); return reply({ error: createError?.message?.includes("already") ? "اسم المستخدم مستخدم بالفعل." : "تعذر إنشاء حساب الموظف.", details: createError?.message || "Auth user was not returned" }, 400); }
 
       const { data: profile, error: profileError } = await admin.from("profiles").insert({
         id: created.user.id, full_name, username, role: "employee", is_active: true
       }).select("id, full_name, username, role, is_active, created_at").single();
 
       if (profileError || !profile) {
+        console.error("employee create profile insert error:", { message: profileError?.message, code: profileError?.code, details: profileError?.details, hint: profileError?.hint });
         await admin.auth.admin.deleteUser(created.user.id);
-        return reply({ error: profileError?.code === "23505" ? "اسم المستخدم مستخدم بالفعل." : "تعذر حفظ بيانات الموظف." }, 400);
+        return reply({ error: profileError?.code === "23505" ? "اسم المستخدم مستخدم بالفعل." : "تعذر حفظ بيانات الموظف.", details: profileError?.message || "Profile row was not returned", code: profileError?.code || null }, 400);
       }
       return reply({ employee: profile });
     }
@@ -108,7 +109,8 @@ Deno.serve(async (req) => {
     }
 
     return reply({ error: "طلب غير معروف." }, 400);
-  } catch {
-    return reply({ error: "حدث خطأ غير متوقع أثناء إدارة الموظفين." }, 500);
+  } catch (err) {
+    console.error("employee-management unexpected error:", err);
+    return reply({ error: "حدث خطأ غير متوقع أثناء إدارة الموظفين.", details: err instanceof Error ? err.message : String(err) }, 500);
   }
 });
