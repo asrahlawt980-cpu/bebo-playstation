@@ -1221,7 +1221,7 @@ export default function App() {
             <label className="invoice-discount-field">سبب الخصم (اختياري)<input value={invoiceDiscountReason} onChange={e=>setInvoiceDiscountReason(e.target.value)} placeholder="مثال: خصم للزبون"/></label>
             <div className="invoice-grand-total"><span>المطلوب من الزبون</span><strong>{Math.max(0,pendingInvoice.totalCharge-(Number(invoiceDiscount)||0)).toFixed(2)} جنيه</strong></div>
             <p className="invoice-pending-note">الروم لن تُغلق إلا بعد الضغط على «تم وتأكيد الإغلاق». يمكنك إغلاق النافذة للرجوع للجلسة.</p>
-            <button className="invoice-close-button" disabled={invoiceSaving} onClick={confirmCloseSession}>{invoiceSaving?"جاري حفظ الفاتورة...":"تم وتأكيد الإغلاق"}</button>
+            <div className="invoice-action-buttons"><button type="button" className="invoice-back-button" disabled={invoiceSaving} onClick={()=>setPendingInvoice(null)}>رجوع للجلسة</button><button type="button" className="invoice-close-button" disabled={invoiceSaving} onClick={confirmCloseSession}>{invoiceSaving?"جاري حفظ الفاتورة...":"تم وتأكيد الإغلاق"}</button></div>
           </section>
         </div>}
         {closedInvoice && <div className="invoice-overlay" role="presentation" onClick={()=>setClosedInvoice(null)}>
