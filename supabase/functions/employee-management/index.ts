@@ -41,6 +41,26 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const action = String(body.action || "");
 
+    if (action === "clear_all_employees") {
+      const { data: oldEmployees, error: listError } = await admin.from("profiles")
+        .select("id").neq("role", "owner");
+      if (listError) return reply({ error: "تعذر قراءة حسابات الموظفين قبل المسح.", details: listError.message }, 500);
+
+      let deleted = 0;
+      const failures: string[] = [];
+      for (const employee of oldEmployees || []) {
+        const { error: deleteError } = await admin.auth.admin.deleteUser(employee.id);
+        if (deleteError) {
+          console.error("employee cleanup delete error:", employee.id, deleteError);
+          failures.push(employee.id + ": " + deleteError.message);
+        } else {
+          deleted++;
+        }
+      }
+      if (failures.length) return reply({ error: "تم حذف بعض الحسابات فقط. راجع تفاصيل العملية.", deleted, failures }, 500);
+      return reply({ success: true, deleted, message: "تم حذف جميع حسابات الموظفين التجريبية مع الحفاظ على حساب المالك." });
+    }
+
     if (action === "list") {
       const { data, error } = await admin.from("profiles")
         .select("id, full_name, username, role, is_active, created_at")
