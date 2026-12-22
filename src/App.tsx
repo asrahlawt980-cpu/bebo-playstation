@@ -74,6 +74,16 @@ export default function App() {
   const [fridgeLoading, setFridgeLoading] = useState(false);
   const [fridgeSaving, setFridgeSaving] = useState(false);
   const [fridgeError, setFridgeError] = useState("");
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [employeeLoading, setEmployeeLoading] = useState(false);
+  const [employeeSaving, setEmployeeSaving] = useState(false);
+  const [employeeError, setEmployeeError] = useState("");
+  const [employeeNotice, setEmployeeNotice] = useState("");
+  const [employeeName, setEmployeeName] = useState("");
+  const [employeeUsername, setEmployeeUsername] = useState("");
+  const [employeePassword, setEmployeePassword] = useState("");
+  const [editingEmployee, setEditingEmployee] = useState<any | null>(null);
+  const isOwner = profile?.role === "owner";
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
 
   useEffect(() => {
@@ -640,6 +650,59 @@ export default function App() {
     });
   },[clockNow,devices]);
 
+
+  async function loadEmployees() {
+    if (!isOwner) return;
+    setEmployeeLoading(true); setEmployeeError(""); setEmployeeNotice("");
+    const { data, error } = await supabase.functions.invoke("employee-management", { body: { action: "list" } });
+    if (error) setEmployeeError("تعذر الاتصال بخدمة إدارة الموظفين. تأكد من نشر الخدمة الجديدة.");
+    else if (data?.error) setEmployeeError(data.error);
+    else setEmployees(data?.employees || []);
+    setEmployeeLoading(false);
+  }
+
+  async function saveEmployee(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!isOwner) return;
+    setEmployeeSaving(true); setEmployeeError(""); setEmployeeNotice("");
+    const payload = editingEmployee
+      ? { action: "update", id: editingEmployee.id, full_name: employeeName.trim(), username: employeeUsername.trim().toLowerCase(), password: employeePassword, is_active: editingEmployee.is_active }
+      : { action: "create", full_name: employeeName.trim(), username: employeeUsername.trim().toLowerCase(), password: employeePassword };
+    const { data, error } = await supabase.functions.invoke("employee-management", { body: payload });
+    if (error || data?.error) {
+      setEmployeeError(data?.error || "تعذر حفظ بيانات الموظف. تأكد من نشر خدمة إدارة الموظفين.");
+    } else {
+      if (editingEmployee) setEmployees(old => old.map(x => x.id === data.employee.id ? data.employee : x));
+      else setEmployees(old => [data.employee, ...old]);
+      setEmployeeNotice(editingEmployee ? "تم تحديث بيانات الموظف." : "تم إنشاء حساب الموظف بنجاح.");
+      setEmployeeName(""); setEmployeeUsername(""); setEmployeePassword(""); setEditingEmployee(null);
+    }
+    setEmployeeSaving(false);
+  }
+
+  async function toggleEmployee(employee: any) {
+    if (!isOwner) return;
+    setEmployeeError(""); setEmployeeNotice("");
+    const { data, error } = await supabase.functions.invoke("employee-management", {
+      body: { action: "update", id: employee.id, full_name: employee.full_name, username: employee.username, password: "", is_active: !employee.is_active }
+    });
+    if (error || data?.error) setEmployeeError(data?.error || "تعذر تغيير حالة الحساب.");
+    else {
+      setEmployees(old => old.map(x => x.id === employee.id ? data.employee : x));
+      setEmployeeNotice(data.employee.is_active ? "تم تفعيل الحساب." : "تم إيقاف الحساب.");
+    }
+  }
+
+  function startEditEmployee(employee: any) {
+    setEditingEmployee(employee); setEmployeeName(employee.full_name);
+    setEmployeeUsername(employee.username || ""); setEmployeePassword("");
+    setEmployeeError(""); setEmployeeNotice("");
+  }
+
+  useEffect(() => {
+    if (profile?.role === "owner" && activeSection === "الموظفين") loadEmployees();
+  }, [profile, activeSection]);
+
   async function logout() {
     await supabase.auth.signOut();
     localStorage.removeItem("bebo_profile");
@@ -649,7 +712,7 @@ export default function App() {
   }
 
   if (profile) {
-    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},{name:"الموظفين",icon:Users}];
+    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},...(isOwner?[{name:"الموظفين",icon:Users}]:[])];
     const CurrentIcon = sections.find(x=>x.name===activeSection)?.icon || LayoutDashboard;
     const fridgeReportRows = fridgeItems.map((item:any)=>{
       const moves=fridgeMovements.filter((m:any)=>m.item_id===item.id);
@@ -876,6 +939,27 @@ export default function App() {
             {expensesLoading?<div className="devices-loading">جاري تحميل المصروفات...</div>:expenses.length===0?<div className="devices-loading">مفيش مصروفات مسجلة لسه.</div>:<div className="sales-table-wrap"><table className="sales-table">
               <thead><tr><th>المصروف</th><th>النوع</th><th>المبلغ</th><th>الدفع</th><th>التاريخ</th><th>ملاحظات</th></tr></thead>
               <tbody>{expenses.map((x:any)=><tr key={x.id}><td>{x.title}</td><td>{x.category}</td><td className="sales-total-cell">{Number(x.amount).toFixed(2)} ج</td><td>{x.payment_method==="cash"?"نقدي":x.payment_method==="card"?"بطاقة":"إنستا باي"}</td><td>{new Date(x.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{x.notes||"—"}</td></tr>)}</tbody>
+            </table></div>}
+          </section>
+
+        </div>:activeSection==="الموظفين" && isOwner?<div className="devices-section employees-section">
+          <div className="devices-intro"><div><h2>إدارة الموظفين</h2><p>إضافة الحسابات وتعديل بياناتها والتحكم في تفعيلها — المالك فقط.</p></div><span>{employees.length} موظف</span></div>
+          {employeeError && <div className="device-error" role="alert">{employeeError}</div>}
+          {employeeNotice && <div className="employee-notice" role="status">{employeeNotice}</div>}
+          <form className="sales-entry-panel" onSubmit={saveEmployee}>
+            <div className="sales-panel-title"><h3>{editingEmployee?"تعديل بيانات الموظف":"إضافة موظف جديد"}</h3>{editingEmployee && <button type="button" className="employee-cancel" onClick={()=>{setEditingEmployee(null);setEmployeeName("");setEmployeeUsername("");setEmployeePassword("");}}>إلغاء التعديل</button>}</div>
+            <div className="sales-form-grid">
+              <label>اسم الموظف<input required value={employeeName} onChange={e=>setEmployeeName(e.target.value)} placeholder="الاسم الكامل"/></label>
+              <label>اسم المستخدم<input required minLength={3} maxLength={25} pattern="[a-zA-Z0-9_]+" value={employeeUsername} onChange={e=>setEmployeeUsername(e.target.value.toLowerCase())} placeholder="مثال: ali_1"/></label>
+              <label className="sales-notes-field">كلمة المرور {editingEmployee && <small>(اتركها فارغة للاحتفاظ بالحالية)</small>}<input type="password" required={!editingEmployee} minLength={editingEmployee?0:6} value={employeePassword} onChange={e=>setEmployeePassword(e.target.value)} placeholder={editingEmployee?"كلمة مرور جديدة اختيارية":"6 أحرف على الأقل"}/></label>
+            </div>
+            <div className="sales-form-footer"><strong>{editingEmployee?"تعديل بيانات الحساب":"إنشاء حساب بصلاحية موظف"}</strong><button type="submit" disabled={employeeSaving}>{employeeSaving?"جاري الحفظ...":editingEmployee?"حفظ التعديلات":"إضافة الموظف"}</button></div>
+          </form>
+          <section className="sales-history-panel">
+            <div className="sales-panel-title"><h3>حسابات الموظفين</h3><button type="button" className="employee-refresh" onClick={loadEmployees}>تحديث القائمة</button></div>
+            {employeeLoading?<div className="devices-loading">جاري تحميل الموظفين...</div>:employees.length===0?<div className="devices-loading">لا يوجد موظفون مضافون حتى الآن.</div>:<div className="sales-table-wrap"><table className="sales-table employee-table">
+              <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+              <tbody>{employees.map((employee:any)=><tr key={employee.id}><td>{employee.full_name}</td><td>{employee.username}</td><td>موظف</td><td><span className={employee.is_active?"employee-active":"employee-inactive"}>{employee.is_active?"نشط":"موقوف"}</span></td><td><div className="employee-actions"><button type="button" onClick={()=>startEditEmployee(employee)}>تعديل</button><button type="button" onClick={()=>toggleEmployee(employee)}>{employee.is_active?"إيقاف":"تفعيل"}</button></div></td></tr>)}</tbody>
             </table></div>}
           </section>
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
