@@ -439,3 +439,21 @@ footer {
 .employee-actions button{padding:6px 10px;border:1px solid #34516d;border-radius:7px;background:#14263a;color:#cfe3f5;font:inherit;font-size:10px;cursor:pointer}
 .employee-actions button:last-child{border-color:#704047;color:#ffb0b5}
 @media(max-width:650px){.employee-actions{flex-direction:column}.employee-actions button{width:100%}}
+
+
+/* Visual drink picker for room orders */
+.drink-menu-modal{width:min(100%,680px);max-height:90vh;overflow:auto;padding:22px;background:#101b2b;border:1px solid #31506f;border-radius:18px;box-shadow:0 24px 90px #000b;color:#edf5ff}
+.drink-menu-list{display:grid;gap:16px;max-height:52vh;overflow:auto;padding:4px 2px 12px}
+.drink-menu-category h3{margin:0 0 9px;padding-bottom:7px;border-bottom:1px solid #2a3d53;color:#80c9ff;font-size:13px}
+.drink-menu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.drink-menu-item{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:10px;min-height:66px;padding:11px;background:#0a1421;border:1px solid #2a3e56;border-radius:10px;color:#eaf3ff;text-align:right;font:inherit;cursor:pointer}
+.drink-menu-item span{font-size:12px;font-weight:700}
+.drink-menu-item strong{color:#8ce1b5;font-size:11px}
+.drink-menu-item:hover,.drink-menu-item.selected{border-color:#3b9fe5;background:#102943;box-shadow:0 0 0 1px #3b9fe533}
+.drink-menu-footer{display:flex;align-items:flex-end;gap:10px;padding-top:14px;border-top:1px solid #2a3d53}
+.drink-menu-footer label{display:grid;gap:6px;min-width:100px;color:#a9bbd0;font-size:11px}
+.drink-menu-footer input{width:100%;padding:10px;background:#080f1a;border:1px solid #2a3e56;border-radius:9px;color:#eaf3ff;font:inherit}
+.drink-menu-footer>button{flex:1;padding:11px 15px;border:1px solid #2775a7;border-radius:9px;background:#0d3b5f;color:#d5edff;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.drink-menu-footer>button:disabled{opacity:.55;cursor:not-allowed}
+.drink-add button{width:100%;padding:10px 12px;font-size:12px}
+@media(max-width:600px){.drink-menu-modal{padding:15px}.drink-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.drink-menu-footer{align-items:stretch;flex-direction:column}.drink-menu-footer label{width:100%}.drink-menu-footer>button{width:100%}}
