@@ -14,7 +14,7 @@ export default function App() {
   const [resetEmail, setResetEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [notice, setNotice] = useState("");
-  const [activeSection, setActiveSection] = useState("الرئيسية");
+  const [activeSection, setActiveSection] = useState(() => { try { const saved = localStorage.getItem("bebo_active_section"); return saved || "الرئيسية"; } catch { return "الرئيسية"; } });
   const [mobileMenu, setMobileMenu] = useState(false);
   const [devices, setDevices] = useState<{id:string;name:string;hourly_rate:number;status:string;session_started_at?:string|null;session_mode?:string|null;session_end_at?:string|null}[]>([]);
   const [deviceLoading, setDeviceLoading] = useState(false);
@@ -86,6 +86,13 @@ export default function App() {
   const employeeFormRef = useRef<HTMLFormElement | null>(null);
   const isOwner = profile?.role === "owner";
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
+
+  useEffect(() => {
+    if (!profile) return;
+    const allowedSections = ["الرئيسية","الأجهزة","منيو بيبو","الجلسات","المبيعات","جرد التلاجة","المصروفات","الخزنة والتقارير", ...(profile.role === "owner" ? ["الموظفين"] : [])];
+    if (!allowedSections.includes(activeSection)) setActiveSection("الرئيسية");
+    else localStorage.setItem("bebo_active_section", activeSection);
+  }, [profile, activeSection]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
@@ -735,6 +742,7 @@ export default function App() {
   async function logout() {
     await supabase.auth.signOut();
     localStorage.removeItem("bebo_profile");
+    localStorage.removeItem("bebo_active_section");
     setProfile(null);
     setUsername("");
     setPassword("");
