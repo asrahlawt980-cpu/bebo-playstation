@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
@@ -83,6 +83,7 @@ export default function App() {
   const [employeeUsername, setEmployeeUsername] = useState("");
   const [employeePassword, setEmployeePassword] = useState("");
   const [editingEmployee, setEditingEmployee] = useState<any | null>(null);
+  const employeeFormRef = useRef<HTMLFormElement | null>(null);
   const isOwner = profile?.role === "owner";
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
 
@@ -723,6 +724,8 @@ export default function App() {
     setEditingEmployee(employee); setEmployeeName(employee.full_name);
     setEmployeeUsername(employee.username || ""); setEmployeePassword("");
     setEmployeeError(""); setEmployeeNotice("");
+    setEmployeeNotice("تم تحميل بيانات الموظف. غيّر كلمة المرور إذا أردت، ثم اضغط حفظ التعديلات.");
+    window.requestAnimationFrame(() => employeeFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
   }
 
   useEffect(() => {
@@ -972,7 +975,7 @@ export default function App() {
           <div className="devices-intro"><div><h2>إدارة الموظفين</h2><p>إضافة الحسابات وتعديل بياناتها والتحكم في تفعيلها — المالك فقط.</p></div><span>{employees.length} موظف</span></div>
           {employeeError && <div className="device-error" role="alert">{employeeError}</div>}
           {employeeNotice && <div className="employee-notice" role="status">{employeeNotice}</div>}
-          <form className="sales-entry-panel" onSubmit={saveEmployee}>
+          <form ref={employeeFormRef} className="sales-entry-panel" onSubmit={saveEmployee}>
             <div className="sales-panel-title"><h3>{editingEmployee?"تعديل بيانات الموظف":"إضافة موظف جديد"}</h3>{editingEmployee && <button type="button" className="employee-cancel" onClick={()=>{setEditingEmployee(null);setEmployeeName("");setEmployeeUsername("");setEmployeePassword("");}}>إلغاء التعديل</button>}</div>
             <div className="sales-form-grid">
               <label>اسم الموظف<input required value={employeeName} onChange={e=>setEmployeeName(e.target.value)} placeholder="الاسم الكامل"/></label>
