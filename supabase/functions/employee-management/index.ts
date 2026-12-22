@@ -101,12 +101,45 @@ Deno.serve(async (req) => {
       });
       if (createError || !created.user) { console.error("employee create auth error:", createError); return reply({ error: createError?.message?.includes("already") ? "اسم المستخدم مستخدم بالفعل." : "تعذر إنشاء حساب الموظف.", details: createError?.message || "Auth user was not returned" }, 400); }
 
-      const { data: profile, error: profileError } = await admin.from("profiles").insert({
-        id: created.user.id, full_name, username, role: "employee", is_active: true
-      }).select("id, full_name, username, role, is_active, created_at").single();
+      // Some projects have an auth.users trigger that creates the profile automatically.
+      // Reuse that row when it belongs to the user just created instead of inserting a duplicate username.
+      const { data: existingProfile, error: existingProfileError } = await admin.from("profiles")
+        .select("id, full_name, username, role, is_active, created_at")
+        .eq("username", username).maybeSingle();
+
+      if (existingProfileError) {
+        console.error("employee create profile lookup error:", existingProfileError);
+        await admin.auth.admin.deleteUser(created.user.id);
+        return reply({ error: "تعذر التحقق من سجل الموظف.", details: existingProfileError.message, code: existingProfileError.code }, 500);
+      }
+
+      let profile = existingProfile;
+      let profileError: any = null;
+
+      if (existingProfile && existingProfile.id === created.user.id) {
+        const result = await admin.from("profiles")
+          .update({ full_name, username, role: "employee", is_active: true })
+          .eq("id", created.user.id)
+          .select("id, full_name, username, role, is_active, created_at").single();
+        profile = result.data;
+        profileError = result.error;
+      } else if (existingProfile) {
+        await admin.auth.admin.deleteUser(created.user.id);
+        return reply({
+          error: "اسم المستخدم مستخدم بالفعل.",
+          details: "يوجد سجل بهذا الاسم في profiles بالفعل.",
+          code: "23505"
+        }, 400);
+      } else {
+        const result = await admin.from("profiles").insert({
+          id: created.user.id, full_name, username, role: "employee", is_active: true
+        }).select("id, full_name, username, role, is_active, created_at").single();
+        profile = result.data;
+        profileError = result.error;
+      }
 
       if (profileError || !profile) {
-        console.error("employee create profile insert error:", { message: profileError?.message, code: profileError?.code, details: profileError?.details, hint: profileError?.hint });
+        console.error("employee create profile save error:", { message: profileError?.message, code: profileError?.code, details: profileError?.details, hint: profileError?.hint });
         await admin.auth.admin.deleteUser(created.user.id);
         return reply({ error: profileError?.code === "23505" ? "اسم المستخدم مستخدم بالفعل." : "تعذر حفظ بيانات الموظف.", details: profileError?.message || "Profile row was not returned", code: profileError?.code || null }, 400);
       }
