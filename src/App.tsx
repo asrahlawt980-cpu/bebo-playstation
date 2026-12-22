@@ -670,7 +670,17 @@ export default function App() {
       : { action: "create", full_name: employeeName.trim(), username: employeeUsername.trim().toLowerCase(), password: employeePassword };
     const { data, error } = await supabase.functions.invoke("employee-management", { body: payload });
     if (error || data?.error) {
-      setEmployeeError(data?.error || "تعذر حفظ بيانات الموظف. تأكد من نشر خدمة إدارة الموظفين.");
+      let message = data?.error || error?.message || "تعذر حفظ بيانات الموظف.";
+      try {
+        const response = (error as any)?.context;
+        if (response && typeof response.json === "function") {
+          const errorBody = await response.clone().json();
+          message = [errorBody?.error || message, errorBody?.details, errorBody?.code ? "Code: " + errorBody.code : ""].filter(Boolean).join(" — ");
+        } else if (data?.details) {
+          message = [message, data.details, data.code ? "Code: " + data.code : ""].filter(Boolean).join(" — ");
+        }
+      } catch { /* Keep the best available error message. */ }
+      setEmployeeError(message);
     } else {
       if (editingEmployee) setEmployees(old => old.map(x => x.id === data.employee.id ? data.employee : x));
       else setEmployees(old => [data.employee, ...old]);
