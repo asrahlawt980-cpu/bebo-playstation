@@ -2255,7 +2255,7 @@ export default function App() {
     if (!Number.isFinite(value) || value < 1) { setDeviceError("اكتب سعرًا صحيحًا أكبر من صفر."); return; }
     const operationId=newLocalUUID();
     const patch={id:deviceId,hourly_rate:value};
-    const recordHasPendingCreate=await hasPendingLocalChange("devices",deviceId);
+    const recordHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("devices",deviceId):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("devices","update",patch,[],operationId);
       setDevices(old=>old.map(d=>d.id===deviceId?{...d,hourly_rate:value}:d));
@@ -2295,7 +2295,7 @@ export default function App() {
       ?{id:deviceId,status,session_started_at:null,session_mode:null,session_end_at:null}
       :{id:deviceId,status};
     const operationId=newLocalUUID();
-    const recordHasPendingCreate=await hasPendingLocalChange("devices",deviceId);
+    const recordHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("devices",deviceId):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("devices","update",patch,[],operationId);
       setDevices(old=>old.map(d=>d.id===deviceId?{...d,...patch}:d));
