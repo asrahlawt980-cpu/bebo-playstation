@@ -52,6 +52,10 @@ export default function App() {
   const [deviceError, setDeviceError] = useState("");
   const [savingDevice, setSavingDevice] = useState<string | null>(null);
   const [devicePrices, setDevicePrices] = useState<Record<string,string>>({});
+  const [deviceAddModalOpen, setDeviceAddModalOpen] = useState(false);
+  const [newDeviceName, setNewDeviceName] = useState("");
+  const [newDeviceRate, setNewDeviceRate] = useState("80");
+  const [addingDevice, setAddingDevice] = useState(false);
   const [sessionMode, setSessionMode] = useState<Record<string,"open"|"timed">>({});
   const [sessionMinutes, setSessionMinutes] = useState<Record<string,string>>({});
   const [sessionConvertMinutes, setSessionConvertMinutes] = useState<Record<string,string>>({});
@@ -959,6 +963,36 @@ export default function App() {
     setSaleSaving(false);
   }
 
+  async function addDevice() {
+    const name=newDeviceName.trim().toUpperCase();
+    const hourlyRate=Number(newDeviceRate);
+    if(!name) {setDeviceError("اكتب اسم الجهاز.");return;}
+    if(!Number.isFinite(hourlyRate)||hourlyRate<1) {setDeviceError("اكتب سعر ساعة صحيح أكبر من صفر.");return;}
+    if(devices.some(device=>device.name.toUpperCase()===name)) {setDeviceError("اسم الجهاز موجود بالفعل.");return;}
+    setAddingDevice(true);setDeviceError("");
+    const {data,error}=await supabase.from("devices").insert({
+      name,hourly_rate:hourlyRate,status:"available"
+    }).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
+    if(error) {
+      setDeviceError(error.code==="23505"?"اسم الجهاز موجود بالفعل.":"تعذر إضافة الجهاز. تأكد من صلاحيات الحساب وحاول مرة أخرى.");
+      setAddingDevice(false);return;
+    }
+    setDevices(old=>[...old,data].sort((a:any,b:any)=>{
+      const an=String(a.name||"").trim().toUpperCase(),bn=String(b.name||"").trim().toUpperCase();
+      const av=/\\bVIP\\b/.test(an),bv=/\\bVIP\\b/.test(bn);
+      if(av!==bv)return av?1:-1;
+      const ap=an.match(/^PS\\s*([0-9]+)$/),bp=bn.match(/^PS\\s*([0-9]+)$/);
+      if(ap&&bp)return Number(ap[1])-Number(bp[1]);
+      if(ap)return -1;if(bp)return 1;
+      return an.localeCompare(bn,"en",{numeric:true});
+    }));
+    setDevicePrices(old=>({...old,[data.id]:String(data.hourly_rate)}));
+    setSessionMode(old=>({...old,[data.id]:"open"}));
+    setSessionMinutes(old=>({...old,[data.id]:"60"}));
+    setNewDeviceName("");setNewDeviceRate("80");setDeviceAddModalOpen(false);
+    setAddingDevice(false);
+  }
+
   async function saveDevice(deviceId:string) {
     const value = Number(devicePrices[deviceId]);
     if (!Number.isFinite(value) || value < 1) { setDeviceError("اكتب سعرًا صحيحًا أكبر من صفر."); return; }
@@ -1394,7 +1428,7 @@ export default function App() {
           <div className="section-heading"><div><h2>الوصول السريع</h2><p>اختار القسم اللي عايز تشتغل عليه</p></div></div>
           <div className="quick-grid">{sections.slice(1).map(item=>{const Icon=item.icon;return <button className="quick-card" key={item.name} onClick={()=>setActiveSection(item.name)}><Icon size={23}/><b>{item.name}</b><small>فتح القسم ←</small></button>;})}</div>
         </>:activeSection==="الأجهزة"?<div className="devices-section">
-          <div className="devices-intro"><div><h2>إدارة الأجهزة</h2><p>الأجهزة المسجلة — السعر الافتراضي 80 جنيه للساعة، ويمكنك تعديل سعر كل جهاز.</p></div><span>عدد الأجهزة: {devices.length}</span></div>
+          <div className="devices-intro"><div><h2>إدارة الأجهزة</h2><p>الأجهزة المسجلة — السعر الافتراضي 80 جنيه للساعة، ويمكنك تعديل سعر كل جهاز.</p></div><div className="device-intro-actions"><span>عدد الأجهزة: {devices.length}</span><button type="button" onClick={()=>{setDeviceError("");setNewDeviceName("");setNewDeviceRate("80");setDeviceAddModalOpen(true);}}>＋ إضافة جهاز</button></div></div>
           {deviceError && <div className="device-error" role="alert">{deviceError}</div>}
           {deviceLoading?<div className="devices-loading">جاري تحميل الأجهزة...</div>:<div className="devices-grid">{devices.map(device=><article className={`device-card ${activeSessions[device.id]?.paused_at?"device-card-paused":""}`} key={device.id}>
             <div className="device-card-head"><div className="device-icon"><Monitor/></div><span className={device.status==="available"?"device-status available":device.status==="maintenance"?"device-status maintenance":"device-status busy"}>{device.status==="available"?"متاح":device.status==="maintenance"?"صيانة":"مشغول"}</span></div>
@@ -1834,6 +1868,15 @@ export default function App() {
           </section>
         </div>}
 
+        {deviceAddModalOpen && <div className="invoice-overlay" role="presentation" onClick={()=>{if(!addingDevice)setDeviceAddModalOpen(false);}}>
+          <section className="simple-item-modal" role="dialog" aria-modal="true" aria-labelledby="device-add-title" onClick={e=>e.stopPropagation()}>
+            <div className="simple-item-modal-head"><div><span>BEBO DEVICES</span><h2 id="device-add-title">إضافة جهاز جديد</h2><p>اكتب اسم الجهاز وسعر الساعة، والجهاز هيبدأ متاح.</p></div><button type="button" disabled={addingDevice} onClick={()=>setDeviceAddModalOpen(false)}>×</button></div>
+            <label>اسم الجهاز<input autoFocus value={newDeviceName} onChange={e=>setNewDeviceName(e.target.value)} placeholder="مثال: PS7 أو VIP"/></label>
+            <label>سعر الساعة بالجنيه<input type="number" min="1" step="1" value={newDeviceRate} onChange={e=>setNewDeviceRate(e.target.value)} placeholder="80"/></label>
+            <div className="simple-item-footnote">الحالة عند الإضافة: متاح. تقدر تغيّر السعر والحالة بعد الحفظ من بطاقة الجهاز.</div>
+            <div className="simple-item-modal-actions"><button type="button" className="simple-item-cancel" disabled={addingDevice} onClick={()=>setDeviceAddModalOpen(false)}>إلغاء</button><button type="button" className="simple-item-save" disabled={addingDevice||!newDeviceName.trim()||!newDeviceRate.trim()} onClick={addDevice}>{addingDevice?"جاري الإضافة...":"حفظ الجهاز"}</button></div>
+          </section>
+        </div>}
         {manualAdditionTarget && <div className="invoice-overlay" role="presentation" onClick={()=>{if(!manualAdditionSaving)setManualAdditionTarget(null);}}>
           <section className="manual-addition-modal" role="dialog" aria-modal="true" aria-labelledby="manual-addition-title" onClick={e=>e.stopPropagation()}>
             <div className="invoice-modal-head">
