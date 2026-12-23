@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges } from "./lib/desktopOffline";
+import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges, upsertLocalCacheRows } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -756,28 +756,34 @@ export default function App() {
       if (!alive) return;
       let visibleSales = salesRows;
       let visibleProducts = productsResult.data || [];
-      if (salesErrorResult || productsResult.error) {
-        if (isTauriDesktop()) {
-          try {
-            if (salesErrorResult) visibleSales = await readLocalTableSnapshot<any>("sales");
-            if (productsResult.error) visibleProducts = await readLocalTableSnapshot<any>("products");
-            setSalesError("الاتصال بالسحابة غير متاح. تم عرض آخر بيانات محفوظة محليًا.");
-          } catch {
-            setSalesError("تعذر تحميل المبيعات أو قراءة النسخة المحلية. اتصل بالإنترنت ثم حدّث الصفحة.");
-            if (salesErrorResult) visibleSales = [];
-            if (productsResult.error) visibleProducts = [];
+      if (isTauriDesktop()) {
+        try {
+          if (salesErrorResult) {
+            visibleSales = await readLocalTableSnapshot<any>("sales");
+          } else {
+            await saveLocalTableSnapshot("sales",salesRows);
+            visibleSales = await readLocalTableSnapshot<any>("sales");
           }
-        } else {
-          if (salesErrorResult) { setSalesError("تعذر تحميل سجل المبيعات. راجع صلاحيات قاعدة البيانات."); visibleSales = []; }
+          if (productsResult.error) {
+            visibleProducts = await readLocalTableSnapshot<any>("products");
+          } else {
+            await saveLocalTableSnapshot("products",productsResult.data || []);
+            visibleProducts = await readLocalTableSnapshot<any>("products");
+          }
+          if (salesErrorResult || productsResult.error) {
+            setSalesError("الاتصال بالسحابة غير متاح. تم عرض آخر بيانات محفوظة محليًا.");
+          }
+        } catch {
+          setSalesError("تعذر تحميل المبيعات أو قراءة النسخة المحلية. اتصل بالإنترنت ثم حدّث الصفحة.");
+          if (salesErrorResult) visibleSales = [];
           if (productsResult.error) visibleProducts = [];
         }
-      } else if (isTauriDesktop()) {
-        try {
-          await Promise.all([
-            saveLocalTableSnapshot("sales",salesRows),
-            saveLocalTableSnapshot("products",productsResult.data || [])
-          ]);
-        } catch (cacheError) { console.warn("BeBo sales cache failed",cacheError); }
+      } else {
+        if (salesErrorResult) {
+          setSalesError("تعذر تحميل سجل المبيعات. راجع صلاحيات قاعدة البيانات.");
+          visibleSales = [];
+        }
+        if (productsResult.error) visibleProducts = [];
       }
       setSales(visibleSales);
       setSaleProducts(visibleProducts);
@@ -1661,7 +1667,7 @@ export default function App() {
         const nextProducts=saleProducts.map(item=>item.id===product.id?{...item,stock:Math.max(0,Number(item.stock)-quantity)}:item);
         setSaleProducts(nextProducts);
         if (isTauriDesktop()) {
-          try { await saveLocalTableSnapshot("products",nextProducts); }
+          try { await upsertLocalCacheRows("products",nextProducts.filter(item=>item.id===product.id)); }
           catch (cacheError) { console.warn("BeBo product stock cache failed",cacheError); }
         }
       }
