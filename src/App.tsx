@@ -45,6 +45,8 @@ export default function App() {
   const [sessionOrders, setSessionOrders] = useState<Record<string,any[]>>({});
   const [selectedDrinks, setSelectedDrinks] = useState<Record<string,string>>({});
   const [drinkModalDeviceId, setDrinkModalDeviceId] = useState<string | null>(null);
+  const [drinkDrafts, setDrinkDrafts] = useState<Record<string,{itemId:string;quantity:number}[]>>({});
+  const [drinkReviewOpen, setDrinkReviewOpen] = useState(false);
   const [drinkQuantity, setDrinkQuantity] = useState("1");
   const [drinkSaving, setDrinkSaving] = useState(false);
   const [menuPrices, setMenuPrices] = useState<Record<string,string>>({});
@@ -855,25 +857,49 @@ export default function App() {
 
   async function addDrink(deviceId:string) {
     const session=activeSessions[deviceId];
-    const item=menuItems.find(x=>x.id===selectedDrinks[deviceId]);
-    const quantity=Number(drinkQuantity);
-    if(!session || !item) { setDeviceError("اختار مشروب الأول."); return; }
-    if(!Number.isInteger(quantity) || quantity<1) { setDeviceError("اكتب كمية صحيحة."); return; }
+    const drafts=drinkDrafts[deviceId]||[];
+    if(!session || drafts.length===0) { setDeviceError("اختار مشروب واحد على الأقل."); return; }
     setDrinkSaving(true);
     const {data:userData}=await supabase.auth.getUser();
-    const {data,error}=await supabase.from("session_orders").insert({
-      session_id:session.id,menu_item_id:item.id,item_name_ar:item.name_ar,
-      unit_price:item.price,quantity,created_by:userData.user?.id
-    }).select("*").single();
+    const rows=drafts.map(draft=>{
+      const item=menuItems.find(x=>x.id===draft.itemId);
+      return item?{
+        session_id:session.id,menu_item_id:item.id,item_name_ar:item.name_ar,
+        unit_price:item.price,quantity:draft.quantity,created_by:userData.user?.id
+      }:null;
+    }).filter(Boolean);
+    if(rows.length!==drafts.length){
+      setDrinkSaving(false);
+      setDeviceError("فيه صنف لم يعد متاحًا في المنيو. راجع الطلب وحاول مرة أخرى.");
+      return;
+    }
+    const {data,error}=await supabase.from("session_orders").insert(rows).select("*");
     setDrinkSaving(false);
-    if(error) { setDeviceError("تعذر إضافة الطلب. حاول مرة أخرى."); return; }
-    setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),data]}));
-    setSelectedDrinks(old=>({...old,[deviceId]:""}));
-    setDrinkQuantity("1");
+    if(error) { setDeviceError("تعذر إضافة الطلب. لم يتم اعتماد الطلبات، حاول مرة أخرى."); return; }
+    setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),...(data||[])]}));
+    setDrinkDrafts(old=>({...old,[deviceId]:[]}));
+    setDrinkReviewOpen(false);
     setDrinkModalDeviceId(null);
     setDeviceError("");
   }
 
+  function addDrinkDraft(deviceId:string,itemId:string) {
+    setDrinkDrafts(old=>{
+      const current=old[deviceId]||[];
+      const exists=current.find(x=>x.itemId===itemId);
+      return {...old,[deviceId]:exists
+        ?current.map(x=>x.itemId===itemId?{...x,quantity:x.quantity+1}:x)
+        :[...current,{itemId,quantity:1}]};
+    });
+  }
+
+  function changeDrinkDraftQuantity(deviceId:string,itemId:string,delta:number) {
+    setDrinkDrafts(old=>{
+      const current=old[deviceId]||[];
+      const next=current.map(x=>x.itemId===itemId?{...x,quantity:x.quantity+delta}:x).filter(x=>x.quantity>0);
+      return {...old,[deviceId]:next};
+    });
+  }
   async function removeDrink(sessionId:string, orderId:string) {
     if (!isOwner) { setDeviceError("حذف طلبات الروم متاح للمالك فقط."); return; }
     const {error}=await supabase.from("session_orders").delete().eq("id",orderId);
@@ -1125,7 +1151,7 @@ export default function App() {
             {device.status==="busy" && device.session_started_at ? <div className={`session-live ${activeSessions[device.id]?.paused_at?"session-live-paused":""}`}>{activeSessions[device.id]?.paused_at && <div className="paused-state-banner"><span className="paused-state-icon">Ⅱ</span><div><strong>التايم متوقف مؤقتًا</strong><small>الوقت والتكلفة متجمدين</small></div><span className="paused-state-dot"></span></div>}<strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {(()=>{const session=activeSessions[device.id];const at=pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow;const elapsed=session?getElapsedSessionMs(session,at):Math.max(0,at-new Date(device.session_started_at).getTime());const seconds=Math.floor(elapsed/1000);return [Math.floor(seconds/3600),Math.floor((seconds%3600)/60),seconds%60].map(n=>String(n).padStart(2,"0")).join(":");})()}</span><span>حساب اللعب الحالي: {((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,getElapsedSessionMs(activeSessions[device.id],pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow)/3600000)).toFixed(2)} جنيه</span>{activeSessions[device.id]?.paused_at ? <span className="time-left">التايم متوقف مؤقتًا — التكلفة متوقفة</span> : device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatRemaining(device.session_end_at)}</span>}
               {activeSessions[device.id] && <div className="session-start"><button type="button" className="duration-open-button" onClick={()=>{setDurationChoice(Number(activeSessions[device.id].planned_duration_minutes||60));setDurationModalDeviceId(device.id);}}>◷ تحويل المدة / تعديلها</button><button type="button" className={`start-session pause-resume-button ${activeSessions[device.id].paused_at?"is-paused":"is-running"}`} onClick={()=>activeSessions[device.id].paused_at?resumeDeviceSession(device):pauseDeviceSession(device)}>{activeSessions[device.id].paused_at?"▶ استكمال التايم":"⏸ إيقاف مؤقت"}</button></div>}
               {activeSessions[device.id] && <div className="room-orders"><b>طلبات الروم</b>{(sessionOrders[activeSessions[device.id].id]||[]).map((order:any)=><div className="room-order" key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong>{isOwner && <button type="button" onClick={()=>removeDrink(activeSessions[device.id].id,order.id)}>×</button>}</div>)}
-              <div className="drink-add"><button type="button" onClick={()=>{setSelectedDrinks(old=>({...old,[device.id]:""}));setDrinkQuantity("1");setDrinkModalDeviceId(device.id);}}>＋ إضافة مشروب للروم</button></div>
+              <div className="drink-add"><button type="button" onClick={()=>{setDrinkDrafts(old=>({...old,[device.id]:[]}));setDrinkReviewOpen(false);setDrinkModalDeviceId(device.id);}}>＋ إضافة مشروب للروم</button></div>
               <div className="room-total"><span>إجمالي الطلبات</span><b>{(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0).toFixed(2)} ج</b></div>
               <div className="room-total"><span>الإجمالي الحالي شامل اللعب</span><b>{((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,getElapsedSessionMs(activeSessions[device.id],clockNow)/3600000)+(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0)).toFixed(2)} ج</b></div></div>}
               <button className="finish-session" onClick={()=>finishDeviceSession(device)}>مراجعة الحساب وإنهاء التايم</button></div> : device.status==="available" ? <div className="session-start"><label>نوع الجلسة</label><select value={sessionMode[device.id]||"open"} onChange={e=>setSessionMode(old=>({...old,[device.id]:e.target.value as "open"|"timed"}))}><option value="open">مفتوحة لحد ما أقفلها</option><option value="timed">بوقت محدد</option></select>{sessionMode[device.id]==="timed" && <><label>المدة بالدقائق</label><input type="number" min="1" max="1440" value={sessionMinutes[device.id]||"60"} onChange={e=>setSessionMinutes(old=>({...old,[device.id]:e.target.value}))}/></>}<button className="start-session" onClick={()=>startDeviceSession(device)}>▶ تشغيل التايم</button></div> : <div className="session-start"><label>حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="maintenance">صيانة</option></select></div>}
@@ -1400,27 +1426,55 @@ export default function App() {
             </div>
           </section>
         </div>}
-        {drinkModalDeviceId && <div className="invoice-overlay" role="presentation" onClick={()=>setDrinkModalDeviceId(null)}>
+        {drinkModalDeviceId && <div className="invoice-overlay" role="presentation" onClick={()=>{setDrinkModalDeviceId(null);setDrinkReviewOpen(false);}}>
           <section className="drink-menu-modal" role="dialog" aria-modal="true" aria-labelledby="drink-menu-title" onClick={e=>e.stopPropagation()}>
             <div className="invoice-modal-head">
-              <div><span>BeBo PlayStation</span><h2 id="drink-menu-title">اختار مشروب للروم</h2></div>
-              <button type="button" aria-label="إغلاق قائمة المشروبات" onClick={()=>setDrinkModalDeviceId(null)}>×</button>
+              <div><span>BeBo PlayStation</span><h2 id="drink-menu-title">{drinkReviewOpen?"مراجعة طلبات المشروبات":"اختار مشروبات للروم"}</h2></div>
+              <button type="button" aria-label="إغلاق قائمة المشروبات" onClick={()=>{setDrinkModalDeviceId(null);setDrinkReviewOpen(false);}}>×</button>
             </div>
             <div className="invoice-device-name">{devices.find(d=>d.id===drinkModalDeviceId)?.name}</div>
-            {menuItems.length===0 ? <div className="devices-loading">مفيش مشروبات مضافة للمنيو حاليًا.</div> : <div className="drink-menu-list">
-              {[...new Set(menuItems.map(item=>item.category_ar))].map(category=><div className="drink-menu-category" key={category}>
-                <h3>{category}</h3>
-                <div className="drink-menu-grid">
-                  {menuItems.filter(item=>item.category_ar===category).map(item=><button type="button" key={item.id} className={selectedDrinks[drinkModalDeviceId]===item.id?"drink-menu-item selected":"drink-menu-item"} onClick={()=>setSelectedDrinks(old=>({...old,[drinkModalDeviceId]:item.id}))}>
-                    <span>{item.name_ar}</span><strong>{Number(item.price).toFixed(2)} ج</strong>
-                  </button>)}
-                </div>
-              </div>)}
-            </div>}
-            <div className="drink-menu-footer">
-              <label>الكمية<input type="number" min="1" step="1" value={drinkQuantity} onChange={e=>setDrinkQuantity(e.target.value)}/></label>
-              <button type="button" disabled={!selectedDrinks[drinkModalDeviceId] || drinkSaving} onClick={()=>addDrink(drinkModalDeviceId)}>{drinkSaving?"جاري الإضافة...":"إضافة الطلب للروم"}</button>
-            </div>
+            {!drinkReviewOpen ? <>
+              <p className="drink-draft-hint">اضغط على أي مشروب لإضافته للقائمة، وكل ضغطة إضافية تزود الكمية.</p>
+              {menuItems.length===0 ? <div className="devices-loading">مفيش مشروبات مضافة للمنيو حاليًا.</div> : <div className="drink-menu-list">
+                {[...new Set(menuItems.map(item=>item.category_ar))].map(category=><div className="drink-menu-category" key={category}>
+                  <h3>{category}</h3>
+                  <div className="drink-menu-grid">
+                    {menuItems.filter(item=>item.category_ar===category).map(item=>{
+                      const draft=(drinkDrafts[drinkModalDeviceId]||[]).find(x=>x.itemId===item.id);
+                      return <button type="button" key={item.id} className={draft?"drink-menu-item selected":"drink-menu-item"} onClick={()=>addDrinkDraft(drinkModalDeviceId,item.id)}>
+                        <span>{item.name_ar}</span><strong>{Number(item.price).toFixed(2)} ج</strong>
+                        {draft&&<small>الكمية المختارة: {draft.quantity}</small>}
+                      </button>;
+                    })}
+                  </div>
+                </div>)}
+              </div>}
+              <div className="drink-menu-footer">
+                <span>عدد الأصناف: {(drinkDrafts[drinkModalDeviceId]||[]).length} — إجمالي الكمية: {(drinkDrafts[drinkModalDeviceId]||[]).reduce((n,x)=>n+x.quantity,0)}</span>
+                <button type="button" disabled={(drinkDrafts[drinkModalDeviceId]||[]).length===0} onClick={()=>setDrinkReviewOpen(true)}>مراجعة الطلب قبل الإضافة</button>
+              </div>
+            </> : <>
+              <div className="drink-review-list">
+                {(drinkDrafts[drinkModalDeviceId]||[]).map(draft=>{
+                  const item=menuItems.find(x=>x.id===draft.itemId);
+                  if(!item)return null;
+                  return <div className="drink-review-row" key={draft.itemId}>
+                    <div><strong>{item.name_ar}</strong><small>{Number(item.price).toFixed(2)} ج × {draft.quantity}</small></div>
+                    <div className="drink-review-quantity">
+                      <button type="button" onClick={()=>changeDrinkDraftQuantity(drinkModalDeviceId,draft.itemId,-1)}>−</button>
+                      <b>{draft.quantity}</b>
+                      <button type="button" onClick={()=>changeDrinkDraftQuantity(drinkModalDeviceId,draft.itemId,1)}>＋</button>
+                    </div>
+                    <strong>{(Number(item.price)*draft.quantity).toFixed(2)} ج</strong>
+                  </div>;
+                })}
+              </div>
+              <div className="drink-review-total"><span>الإجمالي قبل الإضافة</span><strong>{(drinkDrafts[drinkModalDeviceId]||[]).reduce((sum,draft)=>{const item=menuItems.find(x=>x.id===draft.itemId);return sum+(item?Number(item.price)*draft.quantity:0);},0).toFixed(2)} جنيه</strong></div>
+              <div className="drink-menu-footer">
+                <button type="button" className="drink-review-back" disabled={drinkSaving} onClick={()=>setDrinkReviewOpen(false)}>رجوع للتعديل</button>
+                <button type="button" disabled={drinkSaving||(drinkDrafts[drinkModalDeviceId]||[]).length===0} onClick={()=>addDrink(drinkModalDeviceId)}>{drinkSaving?"جاري الإضافة...":"تأكيد وإضافة للروم"}</button>
+              </div>
+            </>}
           </section>
         </div>}
         {pendingInvoice && <div className="invoice-overlay" role="presentation" >
