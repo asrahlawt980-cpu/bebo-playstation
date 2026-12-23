@@ -355,16 +355,21 @@ export default function App() {
     async function loadSales() {
       setSalesLoading(true);
       setSalesError("");
-      const [salesResult, productsResult] = await Promise.all([
-        supabase.from("sales").select("*").order("created_at", {ascending:false}).limit(150),
-        supabase.from("products").select("id,name,category,price,stock,is_active").eq("is_active",true).order("name")
-      ]);
+      let salesRows:any[] = [];
+      let salesErrorResult:any = null;
+      for (let from = 0; ; from += 1000) {
+        const page = await supabase.from("sales").select("*").order("created_at", {ascending:false}).range(from, from + 999);
+        if (page.error) { salesErrorResult = page.error; break; }
+        salesRows = salesRows.concat(page.data || []);
+        if (!page.data || page.data.length < 1000) break;
+      }
+      const productsResult = await supabase.from("products").select("id,name,category,price,stock,is_active").eq("is_active",true).order("name");
       if (!alive) return;
-      if (salesResult.error) {
+      if (salesErrorResult) {
         setSalesError("تعذر تحميل سجل المبيعات. راجع صلاحيات قاعدة البيانات.");
         setSales([]);
       } else {
-        setSales(salesResult.data || []);
+        setSales(salesRows);
       }
       if (productsResult.error) {
         setSaleProducts([]);
@@ -383,13 +388,23 @@ export default function App() {
     async function loadExpenses() {
       setExpensesLoading(true);
       setExpensesError("");
-      let result = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).limit(200);
+      async function fetchAllExpenses() {
+        let rows:any[] = [];
+        for (let from = 0; ; from += 1000) {
+          const page = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).range(from,from+999);
+          if (page.error) return {data:null,error:page.error};
+          rows = rows.concat(page.data || []);
+          if (!page.data || page.data.length < 1000) break;
+        }
+        return {data:rows,error:null};
+      }
+      let result = await fetchAllExpenses();
       let loadError = result.error;
       let loadData = result.data;
       if (loadError?.code === "PGRST303" || loadError?.message?.toLowerCase().includes("jwt expired")) {
         const {data: refreshed, error: refreshError} = await supabase.auth.refreshSession();
         if (!refreshError && refreshed.session) {
-          result = await supabase.from("expenses").select("*").order("created_at",{ascending:false}).limit(200);
+          result = await fetchAllExpenses();
           loadError = result.error;
           loadData = result.data;
         } else {
