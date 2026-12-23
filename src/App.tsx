@@ -653,6 +653,23 @@ export default function App() {
       }
       if (!alive) return;
       if (archiveQueryError) {
+        if (isTauriDesktop()) {
+          try {
+            const cachedSessions = await readLocalTableSnapshot<any>("device_sessions_archive");
+            const cachedOrders = await readLocalTableSnapshot<any>("session_orders_archive");
+            const grouped:Record<string,any[]> = {};
+            cachedOrders.forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
+            if (!alive) return;
+            setArchivedSessions(cachedSessions);
+            setArchivedOrders(grouped);
+            setArchiveError("الاتصال بالسحابة غير متاح. تم عرض آخر سجل جلسات محفوظ محليًا.");
+            setArchiveLoading(false);
+            return;
+          } catch {
+            setArchiveError("تعذر تحميل سجل الجلسات أو قراءة النسخة المحلية.");
+            setArchivedSessions([]); setArchiveLoading(false); return;
+          }
+        }
         setArchiveError("تعذر تحميل سجل الجلسات: " + archiveQueryError.message + (archiveQueryError.code ? " (كود: " + archiveQueryError.code + ")" : ""));
         setArchivedSessions([]); setArchiveLoading(false); return;
       }
@@ -672,9 +689,32 @@ export default function App() {
           if (ordersError) break;
         }
         if (!alive) return;
-        if (ordersError) setArchiveError("تم تحميل الجلسات لكن تعذر تحميل تفاصيل بعض الطلبات: "+ordersError.message);
-        setArchivedOrders(grouped);
+        if (ordersError && isTauriDesktop()) {
+          try {
+            const cachedOrders = await readLocalTableSnapshot<any>("session_orders_archive");
+            const cachedGrouped:Record<string,any[]> = {};
+            cachedOrders.forEach((o:any)=>{(cachedGrouped[o.session_id] ||= []).push(o);});
+            setArchivedOrders(cachedGrouped);
+            setArchiveError("تم تحميل الجلسات، لكن تفاصيل الطلبات من آخر نسخة محلية محفوظة.");
+          } catch {
+            setArchiveError("تم تحميل الجلسات لكن تعذر تحميل تفاصيل بعض الطلبات: "+ordersError.message);
+            setArchivedOrders(grouped);
+          }
+        } else if (ordersError) {
+          setArchiveError("تم تحميل الجلسات لكن تعذر تحميل تفاصيل بعض الطلبات: "+ordersError.message);
+          setArchivedOrders(grouped);
+        } else {
+          setArchivedOrders(grouped);
+          if (isTauriDesktop()) {
+            try { await saveLocalTableSnapshot("session_orders_archive",Object.values(grouped).flat()); }
+            catch (cacheError) { console.warn("BeBo archived orders cache failed",cacheError); }
+          }
+        }
       } else { setArchivedOrders({}); }
+      if (isTauriDesktop()) {
+        try { await saveLocalTableSnapshot("device_sessions_archive",rows); }
+        catch (cacheError) { console.warn("BeBo archived sessions cache failed",cacheError); }
+      }
       setArchiveLoading(false);
     }
     loadArchive();
@@ -906,14 +946,25 @@ export default function App() {
       const accountsResult=await supabase.from("drink_accounts").select("*")
         .is("closed_at",null).order("opened_at",{ascending:false});
       if (!alive) return;
+      let accountRows:any[] = accountsResult.data || [];
+      let usedCachedAccounts = false;
       if (accountsResult.error) {
-        setDrinkAccountError("تعذر تحميل حسابات المشروبات. تأكد من تنفيذ تحديث قاعدة البيانات.");
-        return;
+        if (!isTauriDesktop()) {
+          setDrinkAccountError("تعذر تحميل حسابات المشروبات. تأكد من تنفيذ تحديث قاعدة البيانات.");
+          return;
+        }
+        try {
+          accountRows = (await readLocalTableSnapshot<any>("drink_accounts")).filter((a:any)=>!a.closed_at);
+          usedCachedAccounts = true;
+        } catch {
+          setDrinkAccountError("تعذر تحميل حسابات المشروبات أو قراءة النسخة المحلية.");
+          return;
+        }
       }
       const current:Record<string,any|null>={mohamed:null,external:null};
       const grouped:Record<string,any[]>={mohamed:[],external:[]};
-      (accountsResult.data||[]).forEach((account:any)=>{current[account.account_type]=account;});
-      const openIds=(accountsResult.data||[]).map((account:any)=>account.id);
+      accountRows.forEach((account:any)=>{current[account.account_type]=account;});
+      const openIds=accountRows.map((account:any)=>account.id);
       let orderRows:any[]=[];
       let ordersError:any=null;
       if (openIds.length) {
@@ -927,16 +978,34 @@ export default function App() {
         }
       }
       if (!alive) return;
-      if (ordersError) {
+      if (ordersError && isTauriDesktop()) {
+        try {
+          orderRows = (await readLocalTableSnapshot<any>("drink_account_orders")).filter((o:any)=>openIds.includes(o.account_id));
+        } catch {
+          setDrinkAccountError("تعذر تحميل كل طلبات حسابات المشروبات أو قراءة النسخة المحلية.");
+          return;
+        }
+      } else if (ordersError) {
         setDrinkAccountError("تعذر تحميل كل طلبات حسابات المشروبات: "+ordersError.message);
         return;
       }
       orderRows.forEach((order:any)=>{
-        const type=(accountsResult.data||[]).find((account:any)=>account.id===order.account_id)?.account_type;
+        const type=accountRows.find((account:any)=>account.id===order.account_id)?.account_type;
         if(type) grouped[type].push(order);
       });
       setDrinkAccounts(current);
       setDrinkAccountOrders(grouped);
+      if (isTauriDesktop() && !usedCachedAccounts && !ordersError) {
+        try {
+          await Promise.all([
+            saveLocalTableSnapshot("drink_accounts",accountRows),
+            saveLocalTableSnapshot("drink_account_orders",orderRows)
+          ]);
+        } catch (cacheError) { console.warn("BeBo drink accounts cache failed",cacheError); }
+      }
+      if (usedCachedAccounts || ordersError) {
+        setDrinkAccountError("الاتصال بالسحابة غير متاح. تم عرض آخر حسابات مشروبات محفوظة محليًا.");
+      }
     }
     loadDrinkAccounts();
     return ()=>{alive=false;};
