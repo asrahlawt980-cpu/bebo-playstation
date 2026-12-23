@@ -524,11 +524,27 @@ export default function App() {
       setCashReportLoading(true);
       setCashReportError("");
       const range = cairoDayRange(cashReportDate);
-      const [sessionsResult, salesResult, expensesResult] = await Promise.all([
-        supabase.from("device_sessions").select("id,device_name,play_charge,drinks_charge,total_charge,discount_amount,ended_at")
-          .not("ended_at","is",null).gte("ended_at",range.start).lt("ended_at",range.end).order("ended_at",{ascending:false}),
-        supabase.from("sales").select("*").gte("created_at",range.start).lt("created_at",range.end).order("created_at",{ascending:false}),
-        supabase.from("expenses").select("*").gte("created_at",range.start).lt("created_at",range.end).order("created_at",{ascending:false})
+      async function fetchAllRows(buildPage:(from:number,to:number)=>any) {
+        let rows:any[]=[];
+        for(let from=0;;from+=1000) {
+          const page=await buildPage(from,from+999);
+          if(page.error) return {data:null,error:page.error};
+          rows=rows.concat(page.data||[]);
+          if(!page.data||page.data.length<1000) break;
+        }
+        return {data:rows,error:null};
+      }
+      const [sessionsResult,salesResult,expensesResult]=await Promise.all([
+        fetchAllRows((from,to)=>supabase.from("device_sessions")
+          .select("id,device_name,play_charge,drinks_charge,total_charge,discount_amount,discount_reason,ended_at")
+          .not("ended_at","is",null).gte("ended_at",range.start).lt("ended_at",range.end)
+          .order("ended_at",{ascending:false}).range(from,to)),
+        fetchAllRows((from,to)=>supabase.from("sales").select("*")
+          .gte("created_at",range.start).lt("created_at",range.end)
+          .order("created_at",{ascending:false}).range(from,to)),
+        fetchAllRows((from,to)=>supabase.from("expenses").select("*")
+          .gte("created_at",range.start).lt("created_at",range.end)
+          .order("created_at",{ascending:false}).range(from,to))
       ]);
       if (!alive) return;
       const failures = [
@@ -1739,11 +1755,25 @@ export default function App() {
                 <div className="sales-summary-card"><span>إنستا باي</span><strong>{reportMoney(expensesInstapay)} ج</strong></div>
               </div>
             </section>
-            <section className="sales-history-panel">
-              <div className="sales-panel-title"><h3>إيرادات الرومات المقفولة</h3><span>المبلغ الصافي بعد الخصم</span></div>
+            <section className="sales-history-panel cash-detail-panel">
+              <div className="sales-panel-title"><h3>تفاصيل مبيعات اليوم</h3><span>{cashReportSales.length} عملية بيع</span></div>
+              {cashReportSales.length===0?<div className="devices-loading">لا توجد مبيعات مسجلة في هذا اليوم.</div>:<div className="sales-table-wrap"><table className="sales-table">
+                <thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>طريقة الدفع</th><th>الوقت</th><th>ملاحظات</th></tr></thead>
+                <tbody>{cashReportSales.map((row:any)=><tr key={row.id}><td>{row.product_name||"بيع"}</td><td>{row.quantity}</td><td>{reportMoney(Number(row.unit_price||0))} ج</td><td className="sales-total-cell">{reportMoney(Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)))} ج</td><td>{row.payment_method==="cash"?"نقدي":row.payment_method==="card"?"فيزا / بطاقة":"إنستا باي"}</td><td>{new Date(row.created_at).toLocaleTimeString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{row.notes||"—"}</td></tr>)}</tbody>
+              </table></div>}
+            </section>
+            <section className="sales-history-panel cash-detail-panel">
+              <div className="sales-panel-title"><h3>تفاصيل مصروفات اليوم</h3><span>{cashReportExpenses.length} عملية مصروف</span></div>
+              {cashReportExpenses.length===0?<div className="devices-loading">لا توجد مصروفات مسجلة في هذا اليوم.</div>:<div className="sales-table-wrap"><table className="sales-table">
+                <thead><tr><th>المصروف</th><th>النوع</th><th>المبلغ</th><th>طريقة الدفع</th><th>الوقت</th><th>ملاحظات</th></tr></thead>
+                <tbody>{cashReportExpenses.map((row:any)=><tr key={row.id}><td>{row.title||"مصروف"}</td><td>{row.category||"—"}</td><td className="sales-total-cell">{reportMoney(Number(row.amount||0))} ج</td><td>{row.payment_method==="cash"?"نقدي":row.payment_method==="card"?"فيزا / بطاقة":"إنستا باي"}</td><td>{new Date(row.created_at).toLocaleTimeString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{row.notes||"—"}</td></tr>)}</tbody>
+              </table></div>}
+            </section>
+            <section className="sales-history-panel cash-detail-panel">
+              <div className="sales-panel-title"><h3>تفاصيل إيرادات الرومات المقفولة</h3><span>المبلغ الصافي بعد الخصم · {cashReportSessions.length} جلسة</span></div>
               {cashReportSessions.length===0?<div className="devices-loading">لا توجد جلسات مقفولة في هذا اليوم.</div>:<div className="sales-table-wrap"><table className="sales-table">
-                <thead><tr><th>الروم</th><th>اللعب</th><th>الطلبات</th><th>الخصم</th><th>الإيراد</th><th>وقت الإغلاق</th></tr></thead>
-                <tbody>{cashReportSessions.map((row:any)=><tr key={row.id}><td>{row.device_name}</td><td>{reportMoney(Number(row.play_charge||0))} ج</td><td>{reportMoney(Number(row.drinks_charge||0))} ج</td><td>{reportMoney(Number(row.discount_amount||0))} ج</td><td className="sales-total-cell">{reportMoney(Number(row.total_charge||0))} ج</td><td>{new Date(row.ended_at).toLocaleTimeString("ar-EG",{timeZone:"Africa/Cairo"})}</td></tr>)}</tbody>
+                <thead><tr><th>الروم</th><th>اللعب</th><th>الطلبات</th><th>الخصم</th><th>سبب الخصم</th><th>الإيراد</th><th>وقت الإغلاق</th></tr></thead>
+                <tbody>{cashReportSessions.map((row:any)=><tr key={row.id}><td>{row.device_name}</td><td>{reportMoney(Number(row.play_charge||0))} ج</td><td>{reportMoney(Number(row.drinks_charge||0))} ج</td><td>{reportMoney(Number(row.discount_amount||0))} ج</td><td>{row.discount_reason||"—"}</td><td className="sales-total-cell">{reportMoney(Number(row.total_charge||0))} ج</td><td>{new Date(row.ended_at).toLocaleTimeString("ar-EG",{timeZone:"Africa/Cairo"})}</td></tr>)}</tbody>
               </table></div>}
             </section>
           </>}
