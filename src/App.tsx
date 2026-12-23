@@ -1192,28 +1192,46 @@ export default function App() {
 
   async function ensureDrinkAccount(type:"mohamed"|"external") {
     if (drinkAccounts[type]) return drinkAccounts[type];
-    if (isDesktopNetworkOffline()) {
-      const actorId = await getDesktopActorUserId();
-      if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
-      const account = {
-        id:newLocalUUID(),account_type:type,opened_at:new Date().toISOString(),
-        closed_at:null,created_by:actorId
-      };
-      await queueDesktopOfflineChange("drink_accounts","insert",account);
+    const actorId=await getDesktopActorUserId();
+    if(!actorId)throw new Error("جلسة الدخول غير متاحة.");
+    const operationId=newLocalUUID();
+    const account={
+      id:newLocalUUID(),account_type:type,opened_at:new Date().toISOString(),
+      closed_at:null,created_by:actorId
+    };
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("drink_accounts","insert",account,[],operationId);
       setDrinkAccounts(old=>({...old,[type]:account}));
       setDrinkAccountOrders(old=>({...old,[type]:[]}));
       return account;
-    }
-    const {data:userData}=await supabase.auth.getUser();
-    const {data,error}=await supabase.from("drink_accounts").insert({account_type:type,created_by:userData.user?.id}).select("*").single();
-    if (error) {
-      const retry=await supabase.from("drink_accounts").select("*").eq("account_type",type).is("closed_at",null).maybeSingle();
-      if (retry.data) {setDrinkAccounts(old=>({...old,[type]:retry.data}));return retry.data;}
+    };
+    if(isDesktopNetworkOffline()) return await applyLocal();
+
+    const {data,error}=await supabase.rpc("apply_desktop_change",{
+      p_operation_id:operationId,p_table:"drink_accounts",p_operation:"insert",p_payload:account
+    });
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        return await applyLocal();
+      }
+      if(error.code==="23505"){
+        const retry=await supabase.from("drink_accounts").select("*")
+          .eq("account_type",type).is("closed_at",null).maybeSingle();
+        if(retry.data){
+          setDrinkAccounts(old=>({...old,[type]:retry.data}));
+          return retry.data;
+        }
+      }
       throw error;
     }
-    setDrinkAccounts(old=>({...old,[type]:data}));
+    setDesktopCloudUnavailable(false);
+    const saved=data?.result||data;
+    setDrinkAccounts(old=>({...old,[type]:saved}));
     setDrinkAccountOrders(old=>({...old,[type]:[]}));
-    return data;
+    try{await upsertLocalCacheRows("drink_accounts",[saved]);}
+    catch(cacheError){console.warn("BeBo drink account cache failed",cacheError);}
+    return saved;
   }
 
   function addDrinkAccountDraft(type:"mohamed"|"external",itemId:string) {
