@@ -769,26 +769,23 @@ export default function App() {
     if (mode === "timed" && (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440)) {
       setDeviceError("حدد مدة صحيحة من دقيقة إلى 24 ساعة."); return;
     }
-    const started = new Date().toISOString();
-    const ends = mode === "timed" ? new Date(Date.now() + minutes * 60000).toISOString() : null;
     setDeviceError("");
-    const {data:userData} = await supabase.auth.getUser();
-    const {data: session, error: sessionError} = await supabase.from("device_sessions").insert({
-      device_id:device.id, device_name:device.name, hourly_rate:device.hourly_rate,
-      session_mode:mode, started_at:started, planned_end_at:ends,
-      planned_duration_minutes:mode==="timed"?minutes:null, paused_at:null, paused_duration_seconds:0,
-      created_by:userData.user?.id
-    }).select("*").single();
-    if(sessionError || !session) { setDeviceError("تعذر إنشاء سجل الجلسة. تأكد من تنفيذ تحديث قاعدة البيانات."); return; }
-    const {data,error} = await supabase.from("devices").update({status:"busy",session_started_at:started,session_mode:mode,session_end_at:ends}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(error) {
-      await supabase.from("device_sessions").delete().eq("id",session.id);
-      setDeviceError("تعذر بدء الجلسة على الجهاز.");
-    } else {
-      setDevices(old=>old.map(d=>d.id===device.id?data:d));
-      setActiveSessions(old=>({...old,[device.id]:session}));
-      setSessionOrders(old=>({...old,[session.id]:[]}));
+    const {data,error} = await supabase.rpc("start_device_session", {
+      p_device_id: device.id,
+      p_mode: mode,
+      p_minutes: mode === "timed" ? minutes : null
+    });
+    if (error || !data?.session || !data?.device) {
+      setDeviceError(error?.message?.includes("already") || error?.message?.includes("غير متاح")
+        ? "الجهاز مش متاح لبدء جلسة جديدة."
+        : "تعذر بدء الجلسة. حدّث الصفحة وحاول مرة أخرى.");
+      return;
     }
+    const session = data.session;
+    const updatedDevice = data.device;
+    setDevices(old=>old.map(d=>d.id===device.id?updatedDevice:d));
+    setActiveSessions(old=>({...old,[device.id]:session}));
+    setSessionOrders(old=>({...old,[session.id]:[]}));
   }
 
   function getElapsedSessionMs(session:any, at=clockNow) {
