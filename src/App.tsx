@@ -845,11 +845,14 @@ export default function App() {
           setExpenses([]);
         }
       } else {
-        setExpenses(loadData || []);
+        let visibleExpenses=loadData || [];
         if (isTauriDesktop()) {
-          try { await saveLocalTableSnapshot("expenses",loadData || []); }
-          catch (cacheError) { console.warn("BeBo expenses cache failed",cacheError); }
+          try {
+            await saveLocalTableSnapshot("expenses",loadData || []);
+            visibleExpenses=await readLocalTableSnapshot<any>("expenses");
+          } catch (cacheError) { console.warn("BeBo expenses cache failed",cacheError); }
         }
+        setExpenses(visibleExpenses);
       }
       setExpensesLoading(false);
     }
@@ -1505,6 +1508,10 @@ export default function App() {
       setExpensesError("تعذر حفظ المصروف. تأكد من تنفيذ ملف إعداد المصروفات في قاعدة البيانات.");
     } else {
       setExpenses(old => [data,...old]);
+      if (isTauriDesktop()) {
+        try { await saveLocalTableSnapshot("expenses",[data,...expenses]); }
+        catch (cacheError) { console.warn("BeBo online expense cache failed",cacheError); }
+      }
       setExpenseTitle(""); setExpenseAmount(""); setExpenseNotes(""); setExpensePaymentMethod("cash");
       setExpensesView("history");
     }
