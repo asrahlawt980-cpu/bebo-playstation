@@ -953,13 +953,13 @@ export default function App() {
     if(!session || drafts.length===0) { setDeviceError("اختار مشروب واحد على الأقل."); return; }
     setDrinkSaving(true);
     const {data:userData}=await supabase.auth.getUser();
-    const rows=drafts.map(draft=>{
+    const rows=drafts.flatMap(draft=>{
       const item=menuItems.find(x=>x.id===draft.itemId);
-      return item?{
+      return item?[{
         session_id:session.id,menu_item_id:item.id,item_name_ar:item.name_ar,
         unit_price:item.price,quantity:draft.quantity,created_by:userData.user?.id
-      }:null;
-    }).filter(Boolean);
+      }]:[];
+    });
     if(rows.length!==drafts.length){
       setDrinkSaving(false);
       setDeviceError("فيه صنف لم يعد متاحًا في المنيو. راجع الطلب وحاول مرة أخرى.");
