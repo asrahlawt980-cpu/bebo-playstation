@@ -628,21 +628,34 @@ export async function syncPendingLocalChanges(
   const dependenciesFor = (change: QueuedLocalChange): string[] => {
     const payload=change.payload;
     const keys:string[]=[];
+    // Every update/delete must wait for an earlier insert of the same row.
+    // This prevents a failed local create from being followed by a no-op
+    // delete that would otherwise be acknowledged under row-level security.
+    if(typeof payload.id==="string") keys.push("record:"+change.table_name+":"+payload.id);
+
     if(change.table_name==="devices" && typeof payload.id==="string") keys.push("device:"+payload.id);
+    if(change.table_name==="products" && typeof payload.id==="string") keys.push("product:"+payload.id);
+    if(change.table_name==="sales"){
+      if(typeof payload.product_id==="string") keys.push("product:"+payload.product_id);
+      if(typeof payload.id==="string") keys.push("sale:"+payload.id);
+    }
+    if(change.table_name==="expenses" && typeof payload.id==="string") keys.push("expense:"+payload.id);
     if(change.table_name==="device_sessions"){
       const sessionId=typeof payload.session_id==="string"?payload.session_id:
         typeof payload.id==="string"?payload.id:null;
       if(sessionId)keys.push("session:"+sessionId);
       if(typeof payload.device_id==="string")keys.push("device:"+payload.device_id);
     }
-    if(change.table_name==="session_orders" && typeof payload.session_id==="string") {
-      keys.push("session:"+payload.session_id);
+    if(change.table_name==="session_orders") {
+      if(typeof payload.session_id==="string") keys.push("session:"+payload.session_id);
+      if(typeof payload.menu_item_id==="string") keys.push("menu:"+payload.menu_item_id);
     }
     if(change.table_name==="drink_accounts" && typeof payload.id==="string") {
       keys.push("account:"+payload.id);
     }
-    if(change.table_name==="drink_account_orders" && typeof payload.account_id==="string") {
-      keys.push("account:"+payload.account_id);
+    if(change.table_name==="drink_account_orders") {
+      if(typeof payload.account_id==="string") keys.push("account:"+payload.account_id);
+      if(typeof payload.menu_item_id==="string") keys.push("menu:"+payload.menu_item_id);
     }
     if(change.table_name==="bebo_menu" && typeof payload.id==="string") {
       keys.push("menu:"+payload.id);
