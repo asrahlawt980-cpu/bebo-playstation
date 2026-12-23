@@ -821,3 +821,9 @@ footer {
  .drink-history-toolbar{align-items:stretch;flex-direction:column}
  .drink-history-toolbar label{justify-content:space-between}
 }
+
+.archive-filters{flex-wrap:wrap;justify-content:flex-start}
+.archive-filters .archive-search-label{flex:1;min-width:220px}
+.archive-filters .archive-search-label input{width:100%;min-width:180px}
+.archive-filters>button{padding:9px 13px;border:1px solid #36516c;border-radius:9px;background:#162b40;color:#c7dcee;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
+@media(max-width:600px){.archive-filters,.archive-filters label{align-items:stretch;flex-direction:column}.archive-filters .archive-search-label{min-width:0}.archive-filters .archive-search-label input{width:100%;min-width:0}.archive-filters>button{width:100%}}
