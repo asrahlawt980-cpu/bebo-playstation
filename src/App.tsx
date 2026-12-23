@@ -253,6 +253,31 @@ export default function App() {
     })));
   }
 
+  async function buildFridgeMovementSnapshots(input:{
+    matchBy:"product_id"|"menu_item_id";
+    matchId:string|null;
+    movementType:string;
+    quantity:number;
+    sourceTable:string;
+    sourceId:string;
+    createdBy:string|null|undefined;
+    createdAt:string;
+  }):Promise<Array<{table:string;operation:"insert";payload:Record<string,unknown>}>>{
+    if(!input.matchId||!Number.isFinite(input.quantity)||input.quantity<=0)return [];
+    const items=await readLocalTableSnapshot<any>("fridge_inventory_items");
+    return items.filter(item=>item.is_active!==false&&item[input.matchBy]===input.matchId)
+      .map(item=>({
+        table:"fridge_stock_movements" as const,
+        operation:"insert" as const,
+        payload:{
+          id:newLocalUUID(),item_id:item.id,movement_type:input.movementType,
+          quantity:input.quantity,period_month:cairoMonth(input.createdAt)+"-01",
+          source_table:input.sourceTable,source_id:input.sourceId,
+          created_by:input.createdBy||null,created_at:input.createdAt
+        }
+      }));
+  }
+
   function ensureDeviceOnlineForWrite(): boolean {
     if (!deviceOfflineReadOnly) return true;
     setDeviceError("أنت تعمل على آخر نسخة محفوظة محليًا للقراءة فقط. لا يمكن تعديل الأجهزة أو الجلسات حتى يعود الاتصال وتُحدّث البيانات.");
