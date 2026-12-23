@@ -14,6 +14,12 @@ function cairoDayRange(day: string) {
 
 export default function App() {
   const [username, setUsername] = useState("");
+  const [savedUsernames, setSavedUsernames] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("bebo_saved_usernames") || "[]");
+      return Array.isArray(saved) ? saved.filter((value): value is string => typeof value === "string").slice(0, 12) : [];
+    } catch { return []; }
+  });
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -204,8 +210,9 @@ export default function App() {
     setError("");
     setLoading(true);
     try {
+      const normalizedUsername = username.trim().toLowerCase();
       const { data, error: invokeError } = await supabase.functions.invoke("quick-function", {
-        body: { username: username.trim().toLowerCase(), password }
+        body: { username: normalizedUsername, password }
       });
       if (invokeError) throw new Error("تعذر الاتصال بخدمة تسجيل الدخول: " + (invokeError.message || "خطأ غير معروف") + (invokeError.name ? " [" + invokeError.name + "]" : ""));
       if (data?.error) throw new Error(data.error);
@@ -216,6 +223,11 @@ export default function App() {
       if (sessionError) throw sessionError;
       setProfile(data.profile);
       localStorage.setItem("bebo_profile", JSON.stringify(data.profile));
+      setSavedUsernames(current => {
+        const next = [normalizedUsername, ...current.filter(value => value !== normalizedUsername)].slice(0, 12);
+        try { localStorage.setItem("bebo_saved_usernames", JSON.stringify(next)); } catch { /* Keep login usable when storage is unavailable. */ }
+        return next;
+      });
       setPassword("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "حدث خطأ أثناء تسجيل الدخول.");
@@ -1814,6 +1826,13 @@ export default function App() {
           </form>
         ) : (
           <form onSubmit={handleLogin}>
+            {savedUsernames.length > 0 && <>
+              <label htmlFor="saved-username">اختيار اسم محفوظ</label>
+              <div className="input-wrap saved-username-wrap"><UserRound size={19}/><select id="saved-username" value="" onChange={e=>{if(e.target.value)setUsername(e.target.value);}}>
+                <option value="">اختار من الأسماء السابقة</option>
+                {savedUsernames.map(savedName=><option key={savedName} value={savedName}>{savedName}</option>)}
+              </select></div>
+            </>}
             <label htmlFor="username">اسم المستخدم</label>
             <div className="input-wrap"><UserRound size={19}/><input id="username" autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} placeholder="اكتب اسم المستخدم" required/></div>
             <label htmlFor="password">كلمة المرور</label>
