@@ -241,7 +241,9 @@ begin
   if p_operation_id is null
      or p_table is null
      or not (p_table = any(v_allowed_tables))
+     or p_operation is null
      or p_operation not in ('insert','update','delete')
+     or (p_table = 'device_sessions' and p_operation in ('insert','delete'))
      or p_payload is null
      or jsonb_typeof(p_payload) <> 'object'
      or nullif(p_payload->>'id','') is null then
