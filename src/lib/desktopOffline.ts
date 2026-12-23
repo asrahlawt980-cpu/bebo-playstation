@@ -438,86 +438,47 @@ export async function acknowledgeLocalChange(id: string): Promise<void> {
 }
 
 export async function saveLocalTableSnapshot(table: string, rows: Array<Record<string, unknown>>): Promise<void> {
-  if (!LOCAL_CACHE_TABLES.has(table)) throw new Error("table_not_allowed_for_local_cache");
-  const db = await getDatabase();
+  if(!LOCAL_CACHE_TABLES.has(table))throw new Error("table_not_allowed_for_local_cache");
+  const db=await getDatabase();
   await initializeDesktopOfflineStore();
-  const cachedAt = new Date().toISOString();
-  await db.execute("BEGIN IMMEDIATE");
-  try {
-    // Preserve local-only archives while their corresponding remote writes are
-    // still queued; otherwise a successful but stale cloud read could erase an
-    // item just closed on this offline terminal.
-    const archiveDependencies: Record<string,string[]> = {
-      device_sessions_archive: ["device_sessions","session_orders"],
-      session_orders_archive: ["device_sessions","session_orders"],
-      drink_accounts_archive: ["drink_accounts","drink_account_orders"],
-      drink_account_orders_archive: ["drink_accounts","drink_account_orders"],
-      // Sale/order triggers create these movements on the server. Keep our
-      // predicted local movement mirror until the parent transaction syncs.
-      fridge_stock_movements: ["sales","session_orders","drink_account_orders","fridge_stock_movements"]
-    };
-    const dependencies = archiveDependencies[table] || [];
-    if (dependencies.length) {
-      const pending = await db.select<Array<{count:number}>>(
-        `SELECT COUNT(*) AS count FROM local_sync_queue
-          WHERE status IN ('pending','syncing','failed')
-            AND table_name IN (${dependencies.map((_,i)=>"$"+(i+1)).join(",")})`,
-        dependencies
-      );
-      if (Number(pending[0]?.count || 0) > 0) {
-        await db.execute("COMMIT");
-        return;
-      }
-    }
+  const cachedAt=new Date().toISOString();
+  const archiveDependencies:Record<string,string[]> = {
+    device_sessions_archive:["device_sessions","session_orders"],
+    session_orders_archive:["device_sessions","session_orders"],
+    drink_accounts_archive:["drink_accounts","drink_account_orders"],
+    drink_account_orders_archive:["drink_accounts","drink_account_orders"],
+    fridge_stock_movements:["sales","session_orders","drink_account_orders","fridge_stock_movements"]
+  };
+  const protectedTables=[...new Set([table,...(archiveDependencies[table]||[])])];
+  const protectedPlaceholders=protectedTables.map((_,index)=>"$"+(index+2)).join(",");
+  const pending=await db.select<Array<{count:number}>>(
+    `SELECT COUNT(*) AS count FROM local_sync_queue
+      WHERE status IN ('pending','syncing','failed')
+        AND table_name IN (${protectedTables.map((_,index)=>"$"+(index+1)).join(",")})`,
+    protectedTables
+  );
+  if(Number(pending[0]?.count||0)>0)return;
 
-    const priorRows = await db.select<Array<{record_id:string;payload_json:string}>>(
-      "SELECT record_id,payload_json FROM local_cached_records WHERE table_name=$1",
-      [table]
-    );
-    const records = new Map<string,Record<string,unknown>>();
-    for (const row of rows) {
-      const recordId = typeof row.id === "string" ? row.id : null;
-      if (recordId) records.set(recordId,row);
-    }
-    const prior = new Map(priorRows.map(row=>[row.record_id,JSON.parse(row.payload_json) as Record<string,unknown>]));
-    const queued = OFFLINE_TABLES.has(table)
-      ? await db.select<Array<{
-          id:string;operation:QueueOperation;payload_json:string;
-        }>>(
-          "SELECT id,operation,payload_json FROM local_sync_queue WHERE table_name=$1 AND status IN ('pending','syncing','failed') ORDER BY created_at,rowid",
-          [table]
-        )
-      : [];
-
-    // Re-apply queued local intent over the latest server snapshot. This keeps
-    // unsynchronized writes visible if the app reloads or the user opens the
-    // related page before the sync worker finishes.
-    for (const change of queued) {
-      const payload = JSON.parse(change.payload_json) as Record<string,unknown>;
-      const recordId = typeof payload.id === "string" ? payload.id : null;
-      if (!recordId) continue;
-      if (change.operation === "delete") {
-        records.delete(recordId);
-      } else if (change.operation === "update") {
-        const base = records.get(recordId) || prior.get(recordId) || {id:recordId};
-        records.set(recordId,{...base,...payload});
-      } else {
-        records.set(recordId,payload);
-      }
-    }
-
-    await db.execute("DELETE FROM local_cached_records WHERE table_name = $1", [table]);
-    for (const [recordId,payload] of records) {
-      await db.execute(
-        "INSERT OR REPLACE INTO local_cached_records (table_name, record_id, payload_json, cached_at) VALUES ($1,$2,$3,$4)",
-        [table, recordId, JSON.stringify(payload), cachedAt]
-      );
-    }
-    await db.execute("COMMIT");
-  } catch (error) {
-    try { await db.execute("ROLLBACK"); } catch { /* Preserve the original write error. */ }
-    throw error;
+  const guard=`NOT EXISTS (
+    SELECT 1 FROM local_sync_queue
+    WHERE status IN ('pending','syncing','failed')
+      AND table_name IN (${protectedPlaceholders})
+  )`;
+  const statements:LocalSqlStatement[]=[{
+    query:`DELETE FROM local_cached_records WHERE table_name=$1 AND ${guard}`,
+    values:[table,...protectedTables]
+  }];
+  for(const row of rows){
+    const recordId=typeof row.id==="string"?row.id:null;
+    if(!recordId)continue;
+    statements.push({
+      query:`INSERT OR REPLACE INTO local_cached_records
+        (table_name,record_id,payload_json,cached_at)
+        SELECT $1,$2,$3,$4 WHERE ${guard}`,
+      values:[table,recordId,JSON.stringify(row),cachedAt,...protectedTables]
+    });
   }
+  await executeLocalTransaction(statements);
 }
 
 export async function upsertLocalCacheRows(
