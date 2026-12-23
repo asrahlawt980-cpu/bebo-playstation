@@ -27,6 +27,11 @@
       "csp": null
     }
   },
+  "plugins": {
+    "sql": {
+      "preload": ["sqlite:bebo-local.db"]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
