@@ -660,3 +660,7 @@ footer {
 .drink-account-review-note{margin:11px 2px 0;color:#92a8c0;font-size:10px;line-height:1.8}
 .drink-account-closing-modal .invoice-action-buttons{margin-top:15px}
 @media(max-width:520px){.drink-account-closing-modal{padding:16px}.drink-account-review-row{align-items:flex-start}.drink-account-review-total{align-items:flex-start;flex-direction:column}.drink-account-review-total strong{font-size:20px}}
+
+
+/* Saved drink account confirmation */
+.drink-account-notice{margin:0 0 12px;padding:12px 15px;border:1px solid #287454;border-radius:11px;background:linear-gradient(110deg,#103329,#102820);color:#a8e8c7;font-size:12px;font-weight:750;line-height:1.7}
