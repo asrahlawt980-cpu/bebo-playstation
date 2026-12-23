@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges } from "./lib/desktopOffline";
+import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges, upsertLocalCacheRows } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -183,16 +183,26 @@ export default function App() {
   const [desktopStorageStatus, setDesktopStorageStatus] = useState<"browser"|"loading"|"ready"|"error">("browser");
   const [desktopSyncPending, setDesktopSyncPending] = useState(0);
   const [desktopSyncError, setDesktopSyncError] = useState("");
+  const [desktopCloudUnavailable, setDesktopCloudUnavailable] = useState(false);
   const isDesktopApp = desktopStorageStatus !== "browser";
   const isOwner = profile?.role === "owner";
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
+
+  function isDesktopConnectivityError(error: any): boolean {
+    if (!isTauriDesktop()) return false;
+    const message = String(error?.message || error || "").toLowerCase();
+    return error?.name === "TypeError" ||
+      /failed to fetch|networkerror|network request failed|fetch failed|err_internet_disconnected|err_network_changed|load failed|connection reset|connection refused|timed out/.test(message);
+  }
 
   async function getDesktopActorUserId(): Promise<string | null> {
     try {
       const { data } = await supabase.auth.getSession();
       const authenticatedId = data.session?.user?.id;
       if (authenticatedId) return authenticatedId;
-    } catch { /* Use the bounded, recently verified local identity lease below. */ }
+    } catch (error) {
+      if (isDesktopConnectivityError(error)) setDesktopCloudUnavailable(true);
+    }
     if (isDesktopNetworkOffline()) {
       const cachedId = localStorage.getItem("bebo_actor_user_id");
       const checkedAt = Number(localStorage.getItem("bebo_profile_checked_at") || 0);
@@ -206,14 +216,15 @@ export default function App() {
 
   function isDesktopNetworkOffline(): boolean {
     return isTauriDesktop() && desktopStorageStatus === "ready" &&
-      typeof navigator !== "undefined" && navigator.onLine === false;
+      ((typeof navigator !== "undefined" && navigator.onLine === false) || desktopCloudUnavailable);
   }
 
   async function queueDesktopOfflineChange(
     table: string,
     operation: "insert"|"update"|"delete"|"upsert",
     payload: Record<string, unknown>,
-    additionalSnapshots: Array<{table:string;operation:"insert"|"update"|"delete"|"upsert";payload:Record<string,unknown>}> = []
+    additionalSnapshots: Array<{table:string;operation:"insert"|"update"|"delete"|"upsert";payload:Record<string,unknown>}> = [],
+    idempotencyKey: string = newLocalUUID()
   ) {
     if (!isTauriDesktop() || desktopStorageStatus !== "ready") {
       throw new Error("التخزين المحلي غير جاهز.");
@@ -222,7 +233,7 @@ export default function App() {
     if (!actorUserId) throw new Error("جلسة الدخول غير متاحة محليًا. اتصل بالإنترنت وسجّل الدخول مرة أخرى.");
     return await queueLocalChangeWithSnapshot({
       table, operation, payload, actorUserId,
-      idempotencyKey: newLocalUUID(),
+      idempotencyKey,
       additionalSnapshots
     });
   }
