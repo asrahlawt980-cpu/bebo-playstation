@@ -43,7 +43,7 @@ async fn execute_local_transaction(
     let mut results = Vec::with_capacity(statements.len());
 
     for statement in statements {
-        let mut query = sqlx::query(&statement.query);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(statement.query.as_str()));
         for value in statement.values {
             query = match value {
                 Value::Null => query.bind(None::<String>),
