@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell } from "lucide-react";
+import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
 function cairoMonth(value: string) {
@@ -41,6 +41,14 @@ export default function App() {
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [colorTheme, setColorTheme] = useState<"midnight"|"classic">(() => {
+    try { return localStorage.getItem("bebo_color_theme") === "classic" ? "classic" : "midnight"; }
+    catch { return "midnight"; }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.beboTheme = colorTheme;
+    try { localStorage.setItem("bebo_color_theme", colorTheme); } catch {}
+  }, [colorTheme]);
   const [devices, setDevices] = useState<{id:string;name:string;hourly_rate:number;status:string;session_started_at?:string|null;session_mode?:string|null;session_end_at?:string|null}[]>([]);
   const [deviceLoading, setDeviceLoading] = useState(false);
   const [deviceError, setDeviceError] = useState("");
@@ -1528,7 +1536,7 @@ export default function App() {
         <div className="sidebar-bottom"><div className="user-mini"><div className="avatar">{profile.full_name.slice(0,1)}</div><div><b>{profile.full_name}</b><small>{profile.role==="owner"?"المالك":profile.role==="admin"?"الأدمن":"الموظف"}</small></div></div><button className="logout-button" onClick={logout}><LogOut size={17}/> تسجيل الخروج</button></div>
       </aside>
       <section className="dashboard-main">
-        <header className="topbar"><button className="mobile-menu" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div><h1>{activeSection}</h1><p>أهلاً بيك يا {profile.full_name}، نورت BeBo PlayStation</p></div><div className="topbar-actions"><span className="live-indicator">النظام يعمل</span><Bell size={19}/></div></header>
+        <header className="topbar"><button className="mobile-menu" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div><h1>{activeSection}</h1><p>أهلاً بيك يا {profile.full_name}، نورت BeBo PlayStation</p></div><div className="topbar-actions"><button type="button" className="theme-toggle-button" onClick={()=>setColorTheme(current=>current==="midnight"?"classic":"midnight")} title="تبديل ألوان النظام"><Palette size={17}/><span>{colorTheme==="midnight"?"الألوان الأصلية":"ألوان الصورة"}</span></button><span className="live-indicator">النظام يعمل</span><Bell size={19}/></div></header>
         {activeSection==="الرئيسية"?<>
           <div className="dashboard-welcome"><div><span>لوحة التحكم</span><h2>كل شغلك في مكان واحد 🎮</h2><p>تابع الأجهزة والجلسات والمبيعات وإدارة المكان بسهولة.</p></div><Gamepad2 className="welcome-gamepad" size={72}/></div>
           <div className="section-heading"><div><h2>نظرة عامة</h2><p>ملخص أقسام النظام</p></div></div>
