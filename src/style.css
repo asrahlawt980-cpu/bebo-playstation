@@ -827,3 +827,106 @@ footer {
 .archive-filters .archive-search-label input{width:100%;min-width:180px}
 .archive-filters>button{padding:9px 13px;border:1px solid #36516c;border-radius:9px;background:#162b40;color:#c7dcee;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
 @media(max-width:600px){.archive-filters,.archive-filters label{align-items:stretch;flex-direction:column}.archive-filters .archive-search-label{min-width:0}.archive-filters .archive-search-label input{width:100%;min-width:0}.archive-filters>button{width:100%}}
+
+
+/* =========================================================
+   BeBo Purple & Black theme preview — experimental branch
+   ========================================================= */
+:root{color:#f4efff;background:#07050b;--bebo-purple:#a879ff;--bebo-purple-bright:#c4a2ff;--bebo-purple-dark:#27163b;--bebo-black:#08060d;--bebo-panel:#100c18;--bebo-border:#38274d}
+body{background:#07050b;color:#f4efff}
+.login-page{background:radial-gradient(ellipse at 50% 44%,#28133d 0%,#100a19 43%,#050408 100%)}
+.glow-one,.glow-two{background:#873bdf;opacity:.3}
+.brand-icon{border-color:#8d55d8;background:#211033;color:#c59aff;box-shadow:0 0 32px #8f42e955}
+.brand-zap{background:#9b5de5;color:#fff}
+.brand-name span{color:#c5a0ff}
+.login-card{border-color:#3b2851;background:linear-gradient(145deg,#171020f2,#0b0811f7);box-shadow:0 25px 90px #000b,0 0 35px #9b5de51a}
+.input-wrap{color:#c29aff;border-color:#3a2b4d}
+.input-wrap:focus-within{border-color:#a879ff;box-shadow:0 0 0 3px #a879ff20}
+.login-button{background:linear-gradient(100deg,#6d28a8,#9b5de5);box-shadow:0 8px 25px #8b43d544}
+.login-button:hover{box-shadow:0 10px 30px #9b5de566}
+.text-button{color:#c29aff}.text-button:hover{color:#e3d0ff}
+.dashboard{background:#08060d;color:#f4efff}
+.sidebar{background:#0d0913;border-left-color:#261a35}
+.side-brand{border-bottom-color:#2a1d39}
+.side-brand-icon{background:#211130;color:#c29aff}
+.side-brand b span{color:#c29aff}
+.nav-item{color:#a99ab9}
+.nav-item.active,.nav-item:hover{background:#211331;border-color:#674293;color:#d0b0ff}
+.avatar{background:#2a1640;color:#d0b0ff}
+.topbar{border-bottom-color:#2a1c38}
+.topbar-actions{color:#c2aed7}
+.dashboard-welcome{border-color:#51316e;background:radial-gradient(ellipse at 15% 50%,#432062,#171021 75%)}
+.dashboard-welcome span,.welcome-gamepad{color:#c29aff}
+.stat-card,.quick-card,.coming-panel{background:#100c18;border-color:#342441}
+.stat-card>svg,.quick-card>svg{color:#b58aff}
+.quick-card:hover{border-color:#9764cc}
+.quick-card small{color:#c09be9}
+.coming-panel{color:#c29aff}
+.coming-panel button{border-color:#674293;background:#211331;color:#d0b0ff}
+.devices-section .devices-intro,.menu-admin-panel,.sales-entry-panel,.sales-history-panel,.fridge-panel,.stat-card{border-color:#342441}
+.device-card,.menu-item-row,.archive-card,.archive-day,.simple-item-modal,.invoice-modal,.drink-menu-modal,.duration-modal,.manual-addition-modal{border-color:#3a294c}
+.device-card,.menu-admin-panel,.sales-entry-panel,.sales-history-panel,.fridge-panel{background:#100c18}
+.device-card h3,.menu-admin-head h3,.sales-panel-title h3{color:#f3eaff}
+.device-card .device-icon{background:#251433;color:#c29aff}
+.device-intro-actions button,.device-price-edit button,.sales-form-footer button,.fridge-add-grid button,.fridge-save-count,.simple-add-launch button,.fridge-add-launch button,.simple-item-save,.duration-confirm,.invoice-close-button,.drink-menu-footer>button{border-color:#8154b5;background:linear-gradient(130deg,#48216d,#6e35a0);color:#f7edff}
+.device-intro-actions button:hover,.device-price-edit button:hover,.sales-form-footer button:hover,.fridge-add-grid button:hover,.simple-item-save:hover,.duration-confirm:hover,.invoice-close-button:hover{border-color:#bd91ff;background:linear-gradient(130deg,#5a2a85,#8549bb)}
+.device-price-edit input,.sales-form-grid input,.sales-form-grid select,.fridge-add-grid input,.fridge-add-grid select,.fridge-toolbar input,.ledger-filters input{background:#09070e;border-color:#3a294c;color:#f4efff}
+.device-price-edit input:focus,.sales-form-grid input:focus,.sales-form-grid select:focus,.fridge-add-grid input:focus{border-color:#a879ff}
+.session-live,.session-live-paused{border-color:#51366d}
+.session-live .time-left{color:#d1b4ff}
+.duration-open-button{border-color:#8154b5;background:linear-gradient(135deg,#32194b,#211330);color:#e3d0ff}
+.duration-open-button:hover{border-color:#c29aff;background:#40205e}
+.duration-choice{border-color:#3a294c;background:#100b18}
+.duration-choice:hover,.duration-choice.selected{border-color:#a879ff;background:#28183a;box-shadow:0 0 0 2px #a879ff22}
+.duration-choice.selected strong{color:#d6bcff}
+.ledger-page-header{border-color:#51366d;background:radial-gradient(circle at 85% 0%,#512b7566,transparent 42%),linear-gradient(130deg,#21132f,#0d0914 72%)}
+.ledger-eyebrow{color:#c29aff}
+.ledger-page-actions button.selected{border-color:#9364c7;background:#2a193d;color:#e6d5ff}
+.ledger-page-actions button.primary,.ledger-empty-state button,.ledger-back-button{border-color:#8154b5;background:#3a2054;color:#f2e7ff}
+.ledger-record-card{border-color:#38284a;background:linear-gradient(145deg,#191123,#100b17)}
+.ledger-record-card:hover{border-color:#8056a8}
+.ledger-record-icon{border-color:#63418a;background:#251634;color:#d0b0ff}
+.ledger-record-icon.expense-icon{border-color:#70404f;background:#321923;color:#ffabb0}
+.ledger-record-total strong,.ledger-record-details .ledger-total{color:#d0b0ff}
+.ledger-history-toolbar,.ledger-record-notes{background:#100b17;border-color:#342441}
+.ledger-filters .sales-show-all{border-color:#674293;background:#211331;color:#e0cdff}
+.sales-summary-card{background:#130e1c;border-color:#392748}
+.sales-summary-card strong{color:#c8a5ff}
+.sales-panel-title h3,.ledger-history-toolbar h3{color:#f3eaff}
+.sales-table th{background:#130e1c;color:#c6a3f2}
+.sales-table th,.sales-table td{border-bottom-color:#342441}
+.sales-table tbody tr:hover{background:#21152f}
+.sales-table .sales-total-cell{color:#d0b0ff}
+.sales-table-wrap{border-color:#38284a}
+.menu-category h4,.drink-menu-category h3{color:#c5a0ff}
+.menu-item-row,.drink-menu-item{background:#100b17;border-color:#38284a}
+.menu-item-row button,.employee-actions button{border-color:#76509d;background:#211331;color:#e1cdff}
+.drink-menu-item:hover,.drink-menu-item.selected{border-color:#a879ff;background:#271738;box-shadow:0 0 0 1px #a879ff33}
+.drink-menu-item strong{color:#d0b0ff}
+.simple-item-modal-head span,.invoice-modal-head span{color:#c29aff}
+.invoice-modal-head button,.simple-item-modal-head>button{border-color:#54396e;background:#20142e;color:#dfcaff}
+.archive-day{background:#100c18;border-color:#38284a}
+.archive-day-head{border-bottom-color:#38284a}
+.archive-day-head>div:first-child>span,.archive-tag{color:#c29aff}
+.archive-day h3,.archive-card-head h3{color:#f1eaff}
+.archive-card{background:#140f1c;border-color:#38284a}
+.archive-day-summary strong{color:#d0b0ff}
+.fridge-toolbar{background:#130e1c;border-color:#392748}
+.fridge-toolbar label{color:#d2c0e5}
+.fridge-add-grid button,.fridge-save-count{color:#f1e5ff}
+.drink-history-card{border-color:#453052;background:linear-gradient(145deg,#1a1225,#0e0915)}
+.drink-history-head{border-bottom-color:#38284a;background:radial-gradient(circle at 90% 0%,#55307855,transparent 50%)}
+.drink-history-type{border-color:#6c4b91;background:#251832;color:#d6bbff}
+.drink-history-type.external{border-color:#765b37;background:#30271a;color:#f1d291}
+.drink-history-total strong,.drink-history-order>b{color:#d0b0ff}
+.drink-history-order{border-color:#38284a;background:#100b17}
+.drink-history-readonly{border-top-color:#38284a;background:#0e0915}
+.ledger-payment-badge.cash,.device-status.available,.live-indicator{border-color:#554271;background:#20152e;color:#d4b7ff}
+.live-indicator:before{background:#b58aff}
+.sales-summary-card small,.ledger-record-name small,.ledger-record-details small{color:#a995bb}
+.employee-active{background:#251832;color:#c5a0ff}
+.employee-cancel,.employee-refresh{border-color:#54396e;background:#20142e;color:#dfcaff}
+.logout-button{border-color:#573447}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #b58aff;outline-offset:2px}
+::selection{background:#7645a8;color:#fff}
+@media(max-width:700px){.sidebar{background:#0d0913;border-left-color:#342441}.sidebar.sidebar-open{box-shadow:-15px 0 40px #000b}}
