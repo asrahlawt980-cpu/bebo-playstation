@@ -505,3 +505,30 @@ footer {
 .pause-resume-button{min-height:42px;font-size:12px!important;font-weight:900!important;border-radius:10px!important}
 .pause-resume-button.is-running{background:#3a2b18!important;border:1px solid #b47b36!important;color:#ffd99c!important}
 .pause-resume-button.is-paused{background:linear-gradient(135deg,#145b3d,#0d402c)!important;border:1px solid #42bd82!important;color:#b8f5d5!important;box-shadow:0 0 0 2px #42bd8220}
+
+
+/* Polished drink-order review */
+.drink-review-list{display:grid;gap:10px;max-height:48vh;overflow:auto;padding:4px 3px 12px}
+.drink-review-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:18px;padding:15px 16px;background:linear-gradient(135deg,#14263a,#101d2d);border:1px solid #29445f;border-radius:13px;direction:rtl}
+.drink-review-row>div:first-child{display:grid;gap:6px;min-width:0}
+.drink-review-row>div:first-child strong{font-size:15px;color:#f1f7ff;line-height:1.5}
+.drink-review-row>div:first-child small{font-size:11px;color:#9eb2c8}
+.drink-review-row>strong{min-width:82px;text-align:left;color:#8ce1b5;font-size:14px;white-space:nowrap}
+.drink-review-quantity{display:flex;align-items:center;gap:10px;padding:5px;border:1px solid #34516d;border-radius:11px;background:#091522}
+.drink-review-quantity button{display:grid;place-items:center;width:32px;height:32px;border:1px solid #315b7b;border-radius:8px;background:#123b5b;color:#e3f4ff;font-size:20px;font-weight:800;cursor:pointer}
+.drink-review-quantity button:hover{background:#18527a;border-color:#55b9f5}
+.drink-review-quantity b{min-width:22px;text-align:center;font-size:15px;color:#fff;font-variant-numeric:tabular-nums}
+.drink-review-total{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 16px;padding:16px 18px;border:1px solid #2d6687;border-radius:13px;background:linear-gradient(110deg,#0e3049,#10263a)}
+.drink-review-total span{font-size:12px;color:#b8cde0}
+.drink-review-total strong{font-size:22px;color:#8ce1b5;font-variant-numeric:tabular-nums}
+.drink-menu-footer .drink-review-back{background:#1a2939;border-color:#40566d;color:#dce8f5}
+.drink-menu-footer .drink-review-back:hover{background:#24394f}
+@media(max-width:600px){
+ .drink-review-row{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px}
+ .drink-review-row>strong{grid-column:1/-1;text-align:left;padding-top:8px;border-top:1px solid #2a4056}
+ .drink-review-quantity{gap:7px}
+ .drink-review-total{align-items:flex-start;flex-direction:column}
+ .drink-review-total strong{font-size:20px}
+ .drink-menu-footer{flex-direction:row}
+ .drink-menu-footer>button{min-width:0;padding:11px 8px;font-size:11px}
+}
