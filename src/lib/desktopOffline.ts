@@ -15,12 +15,11 @@ export type QueuedLocalChange = {
   last_error: string | null;
 };
 
+// Tables that can receive queued writes through the Supabase Data API.
 const OFFLINE_TABLES = new Set([
   "devices",
   "device_sessions",
-  "device_sessions_archive",
   "session_orders",
-  "session_orders_archive",
   "sales",
   "expenses",
   "products",
@@ -30,8 +29,16 @@ const OFFLINE_TABLES = new Set([
   "fridge_stocktake_items",
   "fridge_stock_movements",
   "drink_accounts",
-  "drink_accounts_archive",
   "drink_account_orders",
+]);
+
+// Additional keys are local-only snapshots; they must never be sent as
+// remote table names to the generic synchronization RPC.
+const LOCAL_CACHE_TABLES = new Set([
+  ...OFFLINE_TABLES,
+  "device_sessions_archive",
+  "session_orders_archive",
+  "drink_accounts_archive",
   "drink_account_orders_archive",
 ]);
 
@@ -203,7 +210,7 @@ export async function queueLocalChangeWithSnapshot(input: {
       ...(input.additionalSnapshots || [])
     ];
     for (const change of snapshotChanges) {
-      if (!OFFLINE_TABLES.has(change.table)) throw new Error("table_not_allowed_for_local_cache");
+      if (!LOCAL_CACHE_TABLES.has(change.table)) throw new Error("table_not_allowed_for_local_cache");
       const snapshotId = typeof change.payload.id === "string" ? change.payload.id : null;
       if (!snapshotId) throw new Error("local_change_record_id_required");
       if (change.operation === "delete") {
@@ -289,7 +296,7 @@ export async function queueLocalChangesWithSnapshots(inputs: Array<{
         ...(item.additionalSnapshots || [])
       ];
       for (const change of snapshotChanges) {
-        if (!OFFLINE_TABLES.has(change.table) || typeof change.payload.id!=="string") {
+        if (!LOCAL_CACHE_TABLES.has(change.table) || typeof change.payload.id!=="string") {
           throw new Error("invalid_local_snapshot_change");
         }
         const recordId = change.payload.id;
@@ -407,7 +414,7 @@ export async function acknowledgeLocalChange(id: string): Promise<void> {
 }
 
 export async function saveLocalTableSnapshot(table: string, rows: Array<Record<string, unknown>>): Promise<void> {
-  if (!OFFLINE_TABLES.has(table)) throw new Error("table_not_allowed_for_local_cache");
+  if (!LOCAL_CACHE_TABLES.has(table)) throw new Error("table_not_allowed_for_local_cache");
   const db = await getDatabase();
   await initializeDesktopOfflineStore();
   const cachedAt = new Date().toISOString();
@@ -434,7 +441,7 @@ export async function applyLocalChangeToSnapshot(input: {
   operation: QueueOperation;
   payload: Record<string, unknown>;
 }): Promise<void> {
-  if (!OFFLINE_TABLES.has(input.table)) throw new Error("table_not_allowed_for_local_cache");
+  if (!LOCAL_CACHE_TABLES.has(input.table)) throw new Error("table_not_allowed_for_local_cache");
   const recordId = typeof input.payload.id === "string" ? input.payload.id : null;
   if (!recordId) throw new Error("local_change_record_id_required");
   const db = await getDatabase();
@@ -462,7 +469,7 @@ export async function applyLocalChangeToSnapshot(input: {
 }
 
 export async function readLocalTableSnapshot<T extends Record<string, unknown> = Record<string, unknown>>(table: string): Promise<T[]> {
-  if (!OFFLINE_TABLES.has(table)) throw new Error("table_not_allowed_for_local_cache");
+  if (!LOCAL_CACHE_TABLES.has(table)) throw new Error("table_not_allowed_for_local_cache");
   const db = await getDatabase();
   await initializeDesktopOfflineStore();
   const rows = await db.select<Array<{ payload_json: string }>>(
