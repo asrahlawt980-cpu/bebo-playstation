@@ -2487,7 +2487,7 @@ export default function App() {
       setDevices(old=>old.map(d=>d.id===device.id?{...d,...devicePatch}:d));
     };
     setDeviceError("");
-    if(isDesktopNetworkOffline()||sessionHasPendingCreate||sessionHasPendingOrders){
+    if(isDesktopNetworkOffline()||sessionHasPendingCreate){
       try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر إيقاف التايم محليًا.");}
       return;
     }
