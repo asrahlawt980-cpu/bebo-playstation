@@ -620,11 +620,22 @@ export async function syncPendingLocalChanges(
     if(change.table_name==="drink_account_orders" && typeof payload.account_id==="string") {
       keys.push("account:"+payload.account_id);
     }
+    if(change.table_name==="bebo_menu" && typeof payload.id==="string") {
+      keys.push("menu:"+payload.id);
+    }
+    if(change.table_name==="fridge_inventory_items") {
+      if(typeof payload.id==="string") keys.push("fridge-item:"+payload.id);
+      if(typeof payload.menu_item_id==="string") keys.push("menu:"+payload.menu_item_id);
+    }
+    if(change.table_name==="fridge_stock_movements" && typeof payload.item_id==="string") {
+      keys.push("fridge-item:"+payload.item_id);
+    }
     if(change.table_name==="fridge_stocktakes" && typeof payload.id==="string") {
       keys.push("stocktake:"+payload.id);
     }
     if(change.table_name==="fridge_stocktake_items" && typeof payload.stocktake_id==="string") {
       keys.push("stocktake:"+payload.stocktake_id);
+      if(typeof payload.item_id==="string") keys.push("fridge-item:"+payload.item_id);
     }
     return keys;
   };
