@@ -18,7 +18,7 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [profile, setProfile] = useState<{full_name:string; role:string} | null>(() => { try { const saved = localStorage.getItem("bebo_profile"); return saved ? JSON.parse(saved) : null; } catch { return null; } });
+  const [profile, setProfile] = useState<{full_name:string; role:string} | null>(null);
   const [resetMode, setResetMode] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
@@ -135,24 +135,33 @@ export default function App() {
     let alive = true;
     async function restoreLogin() {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!alive || !session) return;
-        const saved = localStorage.getItem("bebo_profile");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed && typeof parsed.full_name === "string" && typeof parsed.role === "string") {
-            setProfile(parsed);
-            return;
-          }
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (!alive) return;
+        if (sessionError) throw sessionError;
+        if (!session) {
+          localStorage.removeItem("bebo_profile");
+          setProfile(null);
+          return;
         }
-        const { data } = await supabase.from("profiles")
+        const { data, error: profileError } = await supabase.from("profiles")
           .select("full_name,role").eq("id", session.user.id).maybeSingle();
-        if (alive && data) {
+        if (profileError) throw profileError;
+        if (!data) {
+          await supabase.auth.signOut();
+          localStorage.removeItem("bebo_profile");
+          if (alive) setProfile(null);
+          return;
+        }
+        if (alive) {
           setProfile(data);
           localStorage.setItem("bebo_profile", JSON.stringify(data));
         }
       } catch {
-        // Keep the locally restored profile; transient auth initialization must not log the user out.
+        if (alive) {
+          localStorage.removeItem("bebo_profile");
+          setProfile(null);
+          setError("تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.");
+        }
       }
     }
     restoreLogin();
