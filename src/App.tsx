@@ -1118,6 +1118,25 @@ export default function App() {
     }
     setExpenseSaving(true);
     setExpensesError("");
+    if (isDesktopNetworkOffline()) {
+      try {
+        const actorId = await getDesktopActorUserId();
+        if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
+        const row = {
+          id: newLocalUUID(), title: expenseTitle.trim(), category: expenseCategory, amount,
+          payment_method: expensePaymentMethod, notes: expenseNotes.trim() || null,
+          created_by: actorId, created_at: new Date().toISOString()
+        };
+        await queueDesktopOfflineChange("expenses","insert",row);
+        setExpenses(old => [row,...old]);
+        setExpenseTitle(""); setExpenseAmount(""); setExpenseNotes(""); setExpensePaymentMethod("cash");
+        setExpensesView("history");
+      } catch (offlineError) {
+        setExpensesError(offlineError instanceof Error ? offlineError.message : "تعذر حفظ المصروف محليًا.");
+      }
+      setExpenseSaving(false);
+      return;
+    }
     const {data:userData} = await supabase.auth.getUser();
     const {data,error} = await supabase.from("expenses").insert({
       title: expenseTitle.trim(), category: expenseCategory, amount,
@@ -1236,6 +1255,29 @@ export default function App() {
       return;
     }
     setSaleSaving(true);
+    if (isDesktopNetworkOffline()) {
+      try {
+        const actorId = await getDesktopActorUserId();
+        if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
+        const row = {
+          id: newLocalUUID(),
+          product_id: manual ? null : product.id,
+          product_name: productName,
+          category: manual ? "other" : product.category,
+          quantity, unit_price: amount, payment_method: salePaymentMethod,
+          notes: saleNotes.trim() || null, created_by: actorId,
+          created_at: new Date().toISOString()
+        };
+        await queueDesktopOfflineChange("sales","insert",row);
+        setSales(old => [row, ...old]);
+        setSaleManualName(""); setSaleManualAmount(""); setSaleQuantity("1");
+        setSaleNotes(""); setSaleProductId("__manual__"); setSalesView("history");
+      } catch (offlineError) {
+        setSalesError(offlineError instanceof Error ? offlineError.message : "تعذر حفظ البيع محليًا.");
+      }
+      setSaleSaving(false);
+      return;
+    }
     const {data:userData} = await supabase.auth.getUser();
     const payload = {
       product_id: manual ? null : product.id,
