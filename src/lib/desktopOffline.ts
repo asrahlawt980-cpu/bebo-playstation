@@ -606,8 +606,10 @@ export async function syncPendingLocalChanges(
       // Never replay an employee's pending work under a different login.
       await setLocalChangeStatus(change.id, "failed", "العملية محفوظة لحساب موظف آخر. سجّل الدخول بالحساب الأصلي لمزامنتها.");
       failed++;
-      lastError = "pending_change_belongs_to_another_user";
-      break;
+      lastError = lastError || "pending_change_belongs_to_another_user";
+      // This employee's work stays queued, but independent rows owned by the
+      // currently signed-in employee can still synchronize.
+      continue;
     }
 
     await setLocalChangeStatus(change.id, "syncing");
@@ -677,9 +679,14 @@ export async function syncPendingLocalChanges(
       const errorText = typeof syncError.message === "string" ? syncError.message : "desktop_sync_failed";
       await setLocalChangeStatus(change.id, "failed", errorText);
       failed++;
-      lastError = errorText;
-      // Preserve ordering. Later operations may depend on this row.
-      break;
+      lastError = lastError || errorText;
+      const lowerError = errorText.toLowerCase();
+      const mustStop = /failed to fetch|networkerror|network request failed|fetch failed|err_internet_disconnected|err_network_changed|load failed|jwt expired|invalid jwt|unauthorized|401/.test(lowerError);
+      // A real connectivity/auth failure should pause the worker. Business or
+      // RLS failures are isolated to this row so independent sales/expenses
+      // can still sync; dependent rows will also fail safely and retry later.
+      if (mustStop) break;
+      continue;
     }
 
     await acknowledgeLocalChange(change.id);
