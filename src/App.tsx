@@ -66,6 +66,11 @@ export default function App() {
   const [drinkSaving, setDrinkSaving] = useState(false);
   const [drinkAccounts, setDrinkAccounts] = useState<Record<string,any|null>>({mohamed:null,external:null});
   const [drinkAccountOrders, setDrinkAccountOrders] = useState<Record<string,any[]>>({mohamed:[],external:[]});
+  const [closedDrinkAccounts, setClosedDrinkAccounts] = useState<any[]>([]);
+  const [closedDrinkAccountOrders, setClosedDrinkAccountOrders] = useState<Record<string,any[]>>({});
+  const [drinkAccountsHistoryMonth, setDrinkAccountsHistoryMonth] = useState("");
+  const [drinkAccountsHistoryLoading, setDrinkAccountsHistoryLoading] = useState(false);
+  const [drinkAccountsHistoryError, setDrinkAccountsHistoryError] = useState("");
   const [drinkAccountModalType, setDrinkAccountModalType] = useState<"mohamed"|"external"|null>(null);
   const [drinkAccountDrafts, setDrinkAccountDrafts] = useState<Record<string,{itemId:string;quantity:number}[]>>({mohamed:[],external:[]});
   const [drinkAccountReviewOpen, setDrinkAccountReviewOpen] = useState(false);
@@ -164,7 +169,7 @@ export default function App() {
 
   useEffect(() => {
     if (!profile) return;
-    const allowedSections = ["الرئيسية","الأجهزة","منيو بيبو","الجلسات","المبيعات","جرد التلاجة","المصروفات","الخزنة والتقارير", ...(profile.role === "owner" ? ["الموظفين"] : [])];
+    const allowedSections = ["الرئيسية","الأجهزة","منيو بيبو","الجلسات","سجل حسابات المشروبات","المبيعات","جرد التلاجة","المصروفات","الخزنة والتقارير", ...(profile.role === "owner" ? ["الموظفين"] : [])];
     if (!allowedSections.includes(activeSection)) setActiveSection("الرئيسية");
     else localStorage.setItem("bebo_active_section", activeSection);
   }, [profile, activeSection]);
@@ -663,6 +668,54 @@ export default function App() {
       setDrinkAccountOrders(grouped);
     }
     loadDrinkAccounts();
+    return ()=>{alive=false;};
+  },[profile,activeSection]);
+
+  useEffect(() => {
+    if(!profile || activeSection!=="سجل حسابات المشروبات") return;
+    let alive=true;
+    async function loadClosedDrinkAccounts() {
+      setDrinkAccountsHistoryLoading(true);
+      setDrinkAccountsHistoryError("");
+      let accounts:any[]=[];
+      let accountError:any=null;
+      for(let from=0;;from+=1000) {
+        const page=await supabase.from("drink_accounts").select("*").not("closed_at","is",null)
+          .order("closed_at",{ascending:false}).range(from,from+999);
+        if(page.error){accountError=page.error;break;}
+        accounts=accounts.concat(page.data||[]);
+        if(!page.data||page.data.length<1000)break;
+      }
+      if(!alive)return;
+      if(accountError) {
+        setDrinkAccountsHistoryError("تعذر تحميل سجل الحسابات المقفولة: "+accountError.message);
+        setClosedDrinkAccounts([]);
+        setClosedDrinkAccountOrders({});
+        setDrinkAccountsHistoryLoading(false);
+        return;
+      }
+      const grouped:Record<string,any[]>={};
+      let ordersError:any=null;
+      for(let offset=0;offset<accounts.length;offset+=100) {
+        const ids=accounts.slice(offset,offset+100).map((account:any)=>account.id);
+        for(let from=0;;from+=1000) {
+          const page=await supabase.from("drink_account_orders").select("*")
+            .in("account_id",ids).order("created_at",{ascending:true}).range(from,from+999);
+          if(page.error){ordersError=page.error;break;}
+          (page.data||[]).forEach((order:any)=>{(grouped[order.account_id]||=[]).push(order);});
+          if(!page.data||page.data.length<1000)break;
+        }
+        if(ordersError)break;
+      }
+      if(!alive)return;
+      if(ordersError) {
+        setDrinkAccountsHistoryError("تم تحميل الحسابات لكن تعذر تحميل تفاصيل بعض الطلبات: "+ordersError.message);
+      }
+      setClosedDrinkAccounts(accounts);
+      setClosedDrinkAccountOrders(grouped);
+      setDrinkAccountsHistoryLoading(false);
+    }
+    loadClosedDrinkAccounts();
     return ()=>{alive=false;};
   },[profile,activeSection]);
 
@@ -1426,7 +1479,7 @@ export default function App() {
   }
 
   if (profile) {
-    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},...(isOwner?[{name:"الموظفين",icon:Users}]:[])];
+    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"سجل حسابات المشروبات",icon:Receipt},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},...(isOwner?[{name:"الموظفين",icon:Users}]:[])];
     const CurrentIcon = sections.find(x=>x.name===activeSection)?.icon || LayoutDashboard;
     const roomRevenue = cashReportSessions.reduce((sum:number,row:any)=>sum+Number(row.total_charge||0),0);
     const salesAmount = (method:string) => cashReportSales.filter((row:any)=>row.payment_method===method)
@@ -1437,6 +1490,11 @@ export default function App() {
     const expensesCash = expensesAmount("cash"), expensesCard = expensesAmount("card"), expensesInstapay = expensesAmount("instapay");
     const cashExpected = roomRevenue + salesCash - expensesCash;
     const reportMoney = (value:number) => value.toLocaleString("ar-EG",{minimumFractionDigits:2,maximumFractionDigits:2});
+    const visibleClosedDrinkAccounts = drinkAccountsHistoryMonth
+      ? closedDrinkAccounts.filter((account:any)=>cairoMonth(account.closed_at)===drinkAccountsHistoryMonth)
+      : closedDrinkAccounts;
+    const closedDrinkAccountsTotal = visibleClosedDrinkAccounts.reduce((sum:number,account:any)=>
+      sum+(closedDrinkAccountOrders[account.id]||[]).reduce((subtotal:number,order:any)=>subtotal+Number(order.unit_price||0)*Number(order.quantity||0),0),0);
     const visibleSales = salesMonth ? sales.filter((row:any)=>cairoMonth(row.created_at)===salesMonth) : sales;
     const visibleExpenses = expensesMonth ? expenses.filter((row:any)=>cairoMonth(row.created_at)===expensesMonth) : expenses;
     const monthSalesTotal = visibleSales.reduce((sum:number,row:any)=>sum+Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)),0);
@@ -1569,7 +1627,45 @@ export default function App() {
               })}</div>
             </section>;
           })}</div>}
-                </div>:activeSection==="جرد التلاجة"?<div className="devices-section fridge-section">
+                </div>:activeSection==="سجل حسابات المشروبات"?<div className="devices-section drink-account-history-section">
+          <div className="ledger-page-header">
+            <div className="ledger-page-title"><span className="ledger-eyebrow">BEBO ACCOUNT ARCHIVE</span><h2>سجل حسابات المشروبات</h2><p>كل الحسابات التي تم إغلاقها محفوظة هنا مع الأصناف والكميات والإجمالي. السجل للعرض فقط.</p></div>
+            <div className="ledger-page-actions"><span className="drink-account-history-count">{visibleClosedDrinkAccounts.length} حساب محفوظ</span></div>
+          </div>
+          {drinkAccountsHistoryError&&<div className="device-error" role="alert">{drinkAccountsHistoryError}</div>}
+          <div className="fridge-toolbar drink-history-toolbar">
+            <label>تصفية بالشهر<input type="month" value={drinkAccountsHistoryMonth} onChange={e=>setDrinkAccountsHistoryMonth(e.target.value)}/></label>
+            {drinkAccountsHistoryMonth&&<button type="button" className="sales-show-all" onClick={()=>setDrinkAccountsHistoryMonth("")}>عرض كل الفترات</button>}
+          </div>
+          <div className="sales-summary-grid drink-history-summary">
+            <div className="sales-summary-card"><span>إجمالي الحسابات</span><strong>{visibleClosedDrinkAccounts.length}</strong></div>
+            <div className="sales-summary-card"><span>إجمالي الطلبات المحفوظة</span><strong>{visibleClosedDrinkAccounts.reduce((sum:number,account:any)=>sum+(closedDrinkAccountOrders[account.id]||[]).length,0)}</strong></div>
+            <div className="sales-summary-card"><span>إجمالي قيمة الحسابات</span><strong>{reportMoney(closedDrinkAccountsTotal)} ج</strong></div>
+          </div>
+          {drinkAccountsHistoryLoading?<div className="devices-loading">جاري تحميل الحسابات القديمة...</div>:visibleClosedDrinkAccounts.length===0?<div className="ledger-empty-state"><span>📚</span><strong>{drinkAccountsHistoryMonth?"مفيش حسابات مقفولة في الشهر ده":"مفيش حسابات مقفولة محفوظة حتى الآن"}</strong><p>بعد إغلاق حساب محمد الحلاق أو الحساب الخارجي هتلاقيه هنا.</p></div>:<div className="drink-history-list">
+            {visibleClosedDrinkAccounts.map((account:any)=>{
+              const orders=closedDrinkAccountOrders[account.id]||[];
+              const total=orders.reduce((sum:number,order:any)=>sum+Number(order.unit_price||0)*Number(order.quantity||0),0);
+              const quantity=orders.reduce((sum:number,order:any)=>sum+Number(order.quantity||0),0);
+              const title=account.account_type==="mohamed"?"محمد الحلاق":"خارجي";
+              return <article className="drink-history-card" key={account.id}>
+                <div className="drink-history-head">
+                  <div><span className={"drink-history-type "+(account.account_type==="mohamed"?"mohamed":"external")}>{account.account_type==="mohamed"?"حساب محمد الحلاق":"حساب خارجي"}</span><h3>{title}</h3></div>
+                  <div className="drink-history-total"><small>إجمالي الحساب</small><strong>{reportMoney(total)} ج</strong></div>
+                </div>
+                <div className="drink-history-meta"><span>فتح: {new Date(account.opened_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</span><span>إغلاق: {new Date(account.closed_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</span><span>{orders.length} طلب · {quantity} قطعة</span></div>
+                <div className="drink-history-orders">
+                  <div className="drink-history-orders-title">تفاصيل الطلبات</div>
+                  {orders.length===0?<p>الحساب اتقفل من غير طلبات.</p>:orders.map((order:any)=><div className="drink-history-order" key={order.id}>
+                    <div><strong>{order.item_name}</strong><small>{reportMoney(Number(order.unit_price||0))} ج × {order.quantity}</small>{order.note&&<small>ملاحظة: {order.note}</small>}</div>
+                    <b>{reportMoney(Number(order.unit_price||0)*Number(order.quantity||0))} ج</b>
+                  </div>)}
+                </div>
+                <div className="drink-history-readonly"><LockKeyhole size={14}/> حساب محفوظ ومغلق — لا يمكن تعديل الطلبات</div>
+              </article>;
+            })}
+          </div>}
+        </div>:activeSection==="جرد التلاجة"?<div className="devices-section fridge-section">
           <div className="devices-intro"><div><h2>جرد التلاجة</h2><p>متابعة المشروبات الساقعة والمياه — الخصم تلقائي من المبيعات وطلبات الرومات وحسابات المشروبات.</p></div><span>{fridgeItems.length} صنف</span></div>
           {fridgeError && <div className="device-error" role="alert">{fridgeError}</div>}
           <div className="fridge-toolbar">
