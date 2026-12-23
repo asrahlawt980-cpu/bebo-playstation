@@ -2164,8 +2164,8 @@ export default function App() {
     const rows=drafts.flatMap(draft=>{
       const item=menuItems.find(x=>x.id===draft.itemId);
       return item?[{
-        session_id:session.id,menu_item_id:item.id,item_name_ar:item.name_ar,
-        unit_price:item.price,quantity:draft.quantity,created_by:userData.user?.id
+        id:newLocalUUID(),session_id:session.id,menu_item_id:item.id,item_name_ar:item.name_ar,
+        unit_price:item.price,quantity:draft.quantity,created_by:userData.user?.id,created_at:new Date().toISOString()
       }]:[];
     });
     if(rows.length!==drafts.length){
@@ -2174,13 +2174,32 @@ export default function App() {
       return;
     }
     const {data,error}=await supabase.from("session_orders").insert(rows).select("*");
-    setDrinkSaving(false);
-    if(error) { setDeviceError("تعذر إضافة الطلب. لم يتم اعتماد الطلبات، حاول مرة أخرى."); return; }
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        try{
+          await queueDesktopOfflineBatch(rows.map(row=>({table:"session_orders",operation:"insert" as const,payload:row})));
+          setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),...rows]}));
+          setDrinkDrafts(old=>({...old,[deviceId]:[]}));
+          setDrinkReviewOpen(false);setDrinkModalDeviceId(null);setDeviceError("");
+        }catch(queueError){
+          setDeviceError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ الطلب محليًا.");
+        }
+      }else{
+        setDeviceError("تعذر إضافة الطلب. لم يتم اعتماد الطلبات، حاول مرة أخرى.");
+      }
+      setDrinkSaving(false);
+      return;
+    }
+    setDesktopCloudUnavailable(false);
     setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),...(data||[])]}));
+    try{await upsertLocalCacheRows("session_orders",data||[]);}
+    catch(cacheError){console.warn("BeBo session order cache failed",cacheError);}
     setDrinkDrafts(old=>({...old,[deviceId]:[]}));
     setDrinkReviewOpen(false);
     setDrinkModalDeviceId(null);
     setDeviceError("");
+    setDrinkSaving(false);
   }
 
   function addDrinkDraft(deviceId:string,itemId:string) {
