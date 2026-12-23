@@ -40,8 +40,13 @@ export function isTauriDesktop(): boolean {
   if (typeof window === "undefined") return false;
   // Production desktop bundles receive this constant from Vite desktop mode.
   // The runtime marker remains as a fallback for tauri dev mode.
+  const runtimeWindow = window as Window & {
+    __TAURI__?: unknown;
+    __TAURI_INTERNALS__?: unknown;
+  };
   return (typeof __BEBO_DESKTOP__ !== "undefined" && __BEBO_DESKTOP__) ||
-    Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+    Boolean(runtimeWindow.__TAURI__) ||
+    Boolean(runtimeWindow.__TAURI_INTERNALS__);
 }
 
 function makeId(): string {
