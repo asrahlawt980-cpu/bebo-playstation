@@ -1119,7 +1119,15 @@ export default function App() {
       }
       const grouped:Record<string,any[]>={};
       let ordersError:any=null;
-      if(!usedLocalHistory) {
+      if(usedLocalHistory) {
+        try {
+          const cachedOrders=await readLocalTableSnapshot<any>("drink_account_orders_archive");
+          const ids=new Set(accounts.map((account:any)=>account.id));
+          cachedOrders.filter((order:any)=>ids.has(order.account_id)).forEach((order:any)=>{(grouped[order.account_id]||=[]).push(order);});
+        } catch {
+          setDrinkAccountsHistoryError("تم تحميل الحسابات المحلية لكن تعذر قراءة طلباتها.");
+        }
+      } else {
         for(let offset=0;offset<accounts.length;offset+=100) {
           const ids=accounts.slice(offset,offset+100).map((account:any)=>account.id);
           for(let from=0;;from+=1000) {
