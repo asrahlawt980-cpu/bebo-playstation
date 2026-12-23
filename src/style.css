@@ -679,3 +679,14 @@ footer {
 .device-intro-actions>button{padding:10px 15px;border:1px solid #287fb4;border-radius:10px;background:linear-gradient(135deg,#14517b,#103653);color:#e4f5ff;font:inherit;font-size:12px;font-weight:850;cursor:pointer;white-space:nowrap}
 .device-intro-actions>button:hover{filter:brightness(1.12);transform:translateY(-1px)}
 @media(max-width:560px){.device-intro-actions{width:100%;justify-content:space-between}.device-intro-actions>button{flex:1}}
+
+
+/* Unified edit modal for sales and expenses */
+.ledger-edit-modal{width:min(100%,480px);max-height:92vh;overflow:auto}
+.ledger-edit-modal>label{display:grid;gap:7px;color:#c6d5e6;font-size:11px;font-weight:800}
+.ledger-edit-modal input,.ledger-edit-modal select{width:100%;min-width:0;padding:12px 13px;background:#080f1a;border:1px solid #2a3e56;border-radius:10px;color:#eaf3ff;font:inherit;font-size:12px;outline:none}
+.ledger-edit-modal input:focus,.ledger-edit-modal select:focus{border-color:#398ac0;box-shadow:0 0 0 3px #398ac022}
+.ledger-edit-pair{grid-template-columns:1fr 1fr}
+.ledger-edit-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 14px;border:1px solid #2b654f;border-radius:11px;background:linear-gradient(120deg,#102f27,#10251f);color:#b8d9ca;font-size:11px}
+.ledger-edit-total strong{color:#8ce1b5;font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:520px){.ledger-edit-modal{padding:17px}.ledger-edit-pair{grid-template-columns:1fr}}
