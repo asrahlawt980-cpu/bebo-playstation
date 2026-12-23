@@ -1648,8 +1648,12 @@ export default function App() {
     const pausedAt=new Date().toISOString();
     if (isDesktopNetworkOffline()) {
       try {
-        await queueDesktopOfflineChange("device_sessions","update",{id:session.id,paused_at:pausedAt});
-        await queueDesktopOfflineChange("devices","update",{id:device.id,session_end_at:null});
+        const devicePatch = {session_end_at:null};
+        await queueDesktopOfflineChange("device_sessions","update",{
+          id:session.id,device_id:device.id,paused_at:pausedAt,
+          __bebo_sync_action:"update_device_session",
+          session_patch:{paused_at:pausedAt},device_patch:devicePatch
+        },[{table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}]);
         setActiveSessions(old=>({...old,[device.id]:{...session,paused_at:pausedAt}}));
         setDevices(old=>old.map(d=>d.id===device.id?{...d,session_end_at:null}:d));
         setDeviceError("");
@@ -1678,11 +1682,13 @@ export default function App() {
       : null;
     if (isDesktopNetworkOffline()) {
       try {
+        const sessionPatch = {paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd};
+        const devicePatch = {session_end_at:plannedEnd};
         await queueDesktopOfflineChange("device_sessions","update",{
-          id:session.id,paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd
-        });
-        await queueDesktopOfflineChange("devices","update",{id:device.id,session_end_at:plannedEnd});
-        setActiveSessions(old=>({...old,[device.id]:{...session,paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd}}));
+          id:session.id,device_id:device.id,...sessionPatch,
+          __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
+        },[{table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}]);
+        setActiveSessions(old=>({...old,[device.id]:{...session,...sessionPatch}}));
         setDevices(old=>old.map(d=>d.id===device.id?{...d,session_end_at:plannedEnd}:d));
         setDeviceError("");
       } catch (offlineError) {
@@ -1713,13 +1719,13 @@ export default function App() {
     const plannedEnd=new Date(new Date(session.started_at).getTime()+minutes*60000+totalPaused*1000).toISOString();
     if (isDesktopNetworkOffline()) {
       try {
+        const sessionPatch = {session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd};
+        const devicePatch = {session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd};
         await queueDesktopOfflineChange("device_sessions","update",{
-          id:session.id,session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd
-        });
-        await queueDesktopOfflineChange("devices","update",{
-          id:device.id,session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd
-        });
-        setActiveSessions(old=>({...old,[device.id]:{...session,session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd}}));
+          id:session.id,device_id:device.id,...sessionPatch,
+          __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
+        },[{table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}]);
+        setActiveSessions(old=>({...old,[device.id]:{...session,...sessionPatch}}));
         setDevices(old=>old.map(d=>d.id===device.id?{...d,session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd}:d));
         setDeviceError("");
       } catch (offlineError) {
