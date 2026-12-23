@@ -100,6 +100,8 @@ export default function App() {
   const [archivedOrders, setArchivedOrders] = useState<Record<string,any[]>>({});
   const [archiveLoading, setArchiveLoading] = useState(false);
   const [archiveError, setArchiveError] = useState("");
+  const [archiveMonth, setArchiveMonth] = useState("");
+  const [archiveDeviceSearch, setArchiveDeviceSearch] = useState("");
   const [sales, setSales] = useState<any[]>([]);
   const [salesMonth, setSalesMonth] = useState("");
   const [salesView, setSalesView] = useState<"history"|"new">("history");
@@ -1495,6 +1497,11 @@ export default function App() {
       : closedDrinkAccounts;
     const closedDrinkAccountsTotal = visibleClosedDrinkAccounts.reduce((sum:number,account:any)=>
       sum+(closedDrinkAccountOrders[account.id]||[]).reduce((subtotal:number,order:any)=>subtotal+Number(order.unit_price||0)*Number(order.quantity||0),0),0);
+    const visibleArchivedSessions = archivedSessions.filter((session:any)=>{
+      const monthMatches=!archiveMonth||cairoMonth(session.ended_at)===archiveMonth;
+      const searchMatches=!archiveDeviceSearch.trim()||String(session.device_name||"").toLocaleLowerCase("ar").includes(archiveDeviceSearch.trim().toLocaleLowerCase("ar"));
+      return monthMatches&&searchMatches;
+    });
     const visibleSales = salesMonth ? sales.filter((row:any)=>cairoMonth(row.created_at)===salesMonth) : sales;
     const visibleExpenses = expensesMonth ? expenses.filter((row:any)=>cairoMonth(row.created_at)===expensesMonth) : expenses;
     const monthSalesTotal = visibleSales.reduce((sum:number,row:any)=>sum+Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)),0);
@@ -1609,9 +1616,14 @@ export default function App() {
             </>}
           </section>
         </div>:activeSection==="الجلسات"?<div className="devices-section">
-          <div className="devices-intro"><div><h2>سجل الجلسات المقفولة</h2><p>الجلسات متقسمة حسب تاريخ الإغلاق — عرض فقط بدون تعديل أو حذف.</p></div><span>{archivedSessions.length} جلسة</span></div>
+          <div className="devices-intro"><div><h2>سجل الجلسات المقفولة</h2><p>كل الجلسات القديمة محفوظة ومتقسمة حسب تاريخ الإغلاق — عرض فقط بدون تعديل أو حذف.</p></div><span>{visibleArchivedSessions.length} جلسة معروضة</span></div>
           {archiveError && <div className="device-error" role="alert">{archiveError}</div>}
-          {archiveLoading?<div className="devices-loading">جاري تحميل سجل الجلسات...</div>:archivedSessions.length===0?<div className="devices-loading">لسه مفيش جلسات مقفولة محفوظة.</div>:<div className="archive-days">{Object.entries(archivedSessions.reduce((groups:Record<string,any[]>,session:any)=>{const key=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(session.ended_at));(groups[key] ||= []).push(session);return groups;},{})).sort(([a],[b])=>b.localeCompare(a)).map(([day,sessions])=>{
+          <div className="fridge-toolbar archive-filters">
+            <label>الشهر<input type="month" value={archiveMonth} onChange={e=>setArchiveMonth(e.target.value)}/></label>
+            <label className="archive-search-label">بحث باسم الجهاز<input type="search" value={archiveDeviceSearch} onChange={e=>setArchiveDeviceSearch(e.target.value)} placeholder="مثال: PS5 أو VIP"/></label>
+            {(archiveMonth||archiveDeviceSearch)&&<button type="button" onClick={()=>{setArchiveMonth("");setArchiveDeviceSearch("");}}>عرض كل الجلسات</button>}
+          </div>
+          {archiveLoading?<div className="devices-loading">جاري تحميل سجل الجلسات...</div>:visibleArchivedSessions.length===0?<div className="devices-loading">{archivedSessions.length===0?"لسه مفيش جلسات مقفولة محفوظة.":"مفيش جلسات مطابقة للفلاتر المحددة."}</div>:<div className="archive-days">{Object.entries(visibleArchivedSessions.reduce((groups:Record<string,any[]>,session:any)=>{const key=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(session.ended_at));(groups[key] ||= []).push(session);return groups;},{})).sort(([a],[b])=>b.localeCompare(a)).map(([day,sessions])=>{
             const dayTotal=(sessions as any[]).reduce((sum:number,x:any)=>sum+Number(x.total_charge||0),0);
             return <section className="archive-day" key={day}>
               <div className="archive-day-head"><div><span>تاريخ اليوم</span><h3>{new Date(day+"T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric",timeZone:"Africa/Cairo"})}</h3></div><div className="archive-day-summary"><b>{(sessions as any[]).length} جلسة</b><strong>{dayTotal.toFixed(2)} جنيه</strong></div></div>
