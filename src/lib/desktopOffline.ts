@@ -599,7 +599,8 @@ export async function syncPendingLocalChanges(
         p_session_id: change.payload.id,
         p_mode: change.payload.session_mode,
         p_minutes: change.payload.planned_duration_minutes ?? null,
-        p_started_at: change.payload.started_at
+        p_started_at: change.payload.started_at,
+        p_hourly_rate: change.payload.hourly_rate
       };
     } else if (change.payload.__bebo_sync_action === "close_device_session") {
       rpcName = "close_device_session_offline";
@@ -624,9 +625,15 @@ export async function syncPendingLocalChanges(
       };
     }
 
-    const { error } = await client.rpc(rpcName, rpcArgs);
-    if (error) {
-      const errorText = typeof error.message === "string" ? error.message : "desktop_sync_failed";
+    let syncError: any = null;
+    try {
+      const response = await client.rpc(rpcName, rpcArgs);
+      syncError = response.error;
+    } catch (error) {
+      syncError = error;
+    }
+    if (syncError) {
+      const errorText = typeof syncError.message === "string" ? syncError.message : "desktop_sync_failed";
       await setLocalChangeStatus(change.id, "failed", errorText);
       failed++;
       lastError = errorText;
