@@ -820,9 +820,9 @@ export default function App() {
     setActiveSessions(old=>({...old,[device.id]:data}));
   }
 
-  async function convertSessionToTimed(device:any) {
+  async function convertSessionToTimed(device:any, selectedMinutes?:number) {
     const session=activeSessions[device.id];
-    const minutes=Number(sessionConvertMinutes[device.id]||60);
+    const minutes=Number(selectedMinutes??sessionConvertMinutes[device.id]??60);
     if(!session || !Number.isInteger(minutes) || minutes<1 || minutes>1440){
       setDeviceError("حدد مدة صحيحة من دقيقة إلى 24 ساعة.");return;
     }
@@ -1386,7 +1386,7 @@ export default function App() {
             </div>
             <div className="duration-actions">
               <button type="button" className="duration-cancel" onClick={()=>setDurationModalDeviceId(null)}>إلغاء</button>
-              <button type="button" className="duration-confirm" onClick={async()=>{const device=devices.find(d=>d.id===durationModalDeviceId);if(!device)return;setSessionConvertMinutes(old=>({...old,[durationModalDeviceId]:String(durationChoice)}));await convertSessionToTimed(device);setDurationModalDeviceId(null);}}>تأكيد المدة</button>
+              <button type="button" className="duration-confirm" onClick={async()=>{const device=devices.find(d=>d.id===durationModalDeviceId);if(!device)return;setSessionConvertMinutes(old=>({...old,[durationModalDeviceId]:String(durationChoice)}));await convertSessionToTimed(device,durationChoice);setDurationModalDeviceId(null);}}>تأكيد المدة</button>
             </div>
           </section>
         </div>}
