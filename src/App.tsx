@@ -2159,7 +2159,8 @@ export default function App() {
         const actorId = await getDesktopActorUserId();
         if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
         const closedSession = {
-          id:pendingInvoice.sessionId,ended_at:pendingInvoice.endedAt,
+          id:pendingInvoice.sessionId,session_id:pendingInvoice.sessionId,device_id:pendingInvoice.deviceId,
+          ended_at:pendingInvoice.endedAt,
           play_charge:pendingInvoice.playCharge,drinks_charge:pendingInvoice.drinksCharge,
           total_charge:netTotal,discount_amount:discount,
           discount_reason:invoiceDiscountReason.trim()||null,
