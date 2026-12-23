@@ -2434,11 +2434,41 @@ export default function App() {
   }
 
   async function saveMenuPrice(itemId:string) {
+    if(!isAdmin){setDeviceError("تعديل الأسعار متاح للأدمن فقط.");return;}
     const price=Number(menuPrices[itemId]);
     if(!Number.isFinite(price)||price<0){setDeviceError("اكتب سعرًا صحيحًا.");return;}
-    const {data,error}=await supabase.from("bebo_menu").update({price}).eq("id",itemId).select("id,category_ar,name_ar,price,is_active").single();
-    if(error){setDeviceError("تعديل الأسعار متاح للأدمن فقط.");return;}
-    setMenuItems(old=>old.map(x=>x.id===itemId?data:x));
+    const current=menuItems.find(x=>x.id===itemId);
+    if(!current){setDeviceError("الصنف غير موجود في القائمة.");return;}
+    const operationId=newLocalUUID();
+    const patch={id:itemId,price};
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("bebo_menu","update",patch,[],operationId);
+      setMenuItems(old=>old.map(x=>x.id===itemId?{...x,price}:x));
+      setFridgeMenuItems(old=>old.map(x=>x.id===itemId?{...x,price}:x));
+    };
+    if(isDesktopNetworkOffline()){
+      try{await applyLocal();setDeviceError("");}
+      catch(error){setDeviceError(error instanceof Error?error.message:"تعذر حفظ السعر محليًا.");}
+      return;
+    }
+    const {data,error}=await supabase.rpc("apply_desktop_change",{
+      p_operation_id:operationId,p_table:"bebo_menu",p_operation:"update",p_payload:patch
+    });
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        try{await applyLocal();setDeviceError("");}
+        catch(queueError){setDeviceError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ السعر محليًا.");}
+      }else setDeviceError("تعديل الأسعار متاح للأدمن فقط أو تعذر حفظ السعر.");
+      return;
+    }
+    setDesktopCloudUnavailable(false);
+    const saved=data?.result||data;
+    setMenuItems(old=>old.map(x=>x.id===itemId?saved:x));
+    setFridgeMenuItems(old=>old.map(x=>x.id===itemId?saved:x));
+    try{await upsertLocalCacheRows("bebo_menu",[saved]);}
+    catch(cacheError){console.warn("BeBo menu price cache failed",cacheError);}
+    setDeviceError("");
   }
 
   async function addNewDrink() {
@@ -2448,16 +2478,51 @@ export default function App() {
     if(!isAdmin){setDeviceError("إضافة الأصناف متاحة للأدمن فقط.");return;}
     if(!name||!category||newDrinkPrice.trim()===""||!Number.isFinite(price)||price<0){setDeviceError("اكتب اسم الصنف والقسم والسعر بشكل صحيح.");return;}
     setAddingDrink(true);setDeviceError("");
-    const {data,error}=await supabase.from("bebo_menu").insert({category_ar:category,name_ar:name,price,is_active:true}).select("id,category_ar,name_ar,price,is_active").single();
-    if(error){
-      setDeviceError(error.code==="23505"?"الصنف ده موجود بالفعل في نفس القسم.":"تعذر إضافة الصنف. تأكد من البيانات وحاول مرة أخرى.");
-      setAddingDrink(false);return;
-    }
-    setMenuItems(old=>[...old,data].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
-    setMenuPrices(old=>({...old,[data.id]:String(data.price)}));
-    setNewDrinkName("");setNewDrinkPrice("");setNewCategoryName("");setNewDrinkCategory("");
-    setMenuAddModalOpen(false);
-    setAddingDrink(false);
+    const actorId=await getDesktopActorUserId();
+    if(isTauriDesktop()&&!actorId){setDeviceError("جلسة الدخول غير متاحة.");setAddingDrink(false);return;}
+    const operationId=newLocalUUID();
+    const row={id:newLocalUUID(),category_ar:category,name_ar:name,price,is_active:true,created_at:new Date().toISOString()};
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("bebo_menu","insert",row,[],operationId);
+      setMenuItems(old=>[...old,row].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
+      setFridgeMenuItems(old=>[...old,row].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
+      setMenuPrices(old=>({...old,[row.id]:String(row.price)}));
+    };
+    try{
+      if(isTauriDesktop()){
+        if(isDesktopNetworkOffline()){
+          await applyLocal();
+        }else{
+          const {data,error}=await supabase.rpc("apply_desktop_change",{
+            p_operation_id:operationId,p_table:"bebo_menu",p_operation:"insert",p_payload:row
+          });
+          if(error){
+            if(isDesktopConnectivityError(error)){
+              setDesktopCloudUnavailable(true);
+              await applyLocal();
+            }else if(error.code==="23505")throw new Error("الصنف ده موجود بالفعل في نفس القسم.");
+            else throw new Error("إضافة الأصناف متاحة للأدمن فقط أو تعذر حفظ الصنف.");
+          }else{
+            setDesktopCloudUnavailable(false);
+            const saved=data?.result||data;
+            setMenuItems(old=>[...old,saved].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
+            setFridgeMenuItems(old=>[...old,saved].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
+            setMenuPrices(old=>({...old,[saved.id]:String(saved.price)}));
+            try{await upsertLocalCacheRows("bebo_menu",[saved]);}
+            catch(cacheError){console.warn("BeBo new menu item cache failed",cacheError);}
+          }
+        }
+      }else{
+        const {data,error}=await supabase.from("bebo_menu").insert({category_ar:category,name_ar:name,price,is_active:true}).select("id,category_ar,name_ar,price,is_active").single();
+        if(error)throw new Error(error.code==="23505"?"الصنف ده موجود بالفعل في نفس القسم.":"تعذر إضافة الصنف. تأكد من البيانات والصلاحيات.");
+        setMenuItems(old=>[...old,data].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
+        setMenuPrices(old=>({...old,[data.id]:String(data.price)}));
+      }
+      setNewDrinkName("");setNewDrinkPrice("");setNewCategoryName("");setNewDrinkCategory("");
+      setMenuAddModalOpen(false);
+    }catch(error){
+      setDeviceError(error instanceof Error?error.message:"تعذر إضافة الصنف.");
+    }finally{setAddingDrink(false);}
   }
 
 
