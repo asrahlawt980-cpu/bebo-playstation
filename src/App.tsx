@@ -243,12 +243,13 @@ export default function App() {
     operation:"insert"|"update"|"delete"|"upsert";
     payload:Record<string,unknown>;
     additionalSnapshots?:Array<{table:string;operation:"insert"|"update"|"delete"|"upsert";payload:Record<string,unknown>}>;
+    idempotencyKey?:string;
   }>) {
     if (!isTauriDesktop() || desktopStorageStatus !== "ready") throw new Error("التخزين المحلي غير جاهز.");
     const actorUserId = await getDesktopActorUserId();
     if (!actorUserId) throw new Error("جلسة الدخول غير متاحة محليًا.");
     return await queueLocalChangesWithSnapshots(changes.map(change=>({
-      ...change,actorUserId,idempotencyKey:newLocalUUID()
+      ...change,actorUserId,idempotencyKey:change.idempotencyKey||newLocalUUID()
     })));
   }
 
