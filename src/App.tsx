@@ -1102,32 +1102,60 @@ export default function App() {
         if(!page.data||page.data.length<1000)break;
       }
       if(!alive)return;
-      if(accountError) {
+      let usedLocalHistory=false;
+      if(accountError && isTauriDesktop()) {
+        try {
+          accounts=await readLocalTableSnapshot<any>("drink_accounts_archive");
+          usedLocalHistory=true;
+        } catch {
+          setDrinkAccountsHistoryError("تعذر تحميل سجل الحسابات أو قراءة النسخة المحلية.");
+          setClosedDrinkAccounts([]);setClosedDrinkAccountOrders({});
+          setDrinkAccountsHistoryLoading(false);return;
+        }
+      } else if(accountError) {
         setDrinkAccountsHistoryError("تعذر تحميل سجل الحسابات المقفولة: "+accountError.message);
-        setClosedDrinkAccounts([]);
-        setClosedDrinkAccountOrders({});
-        setDrinkAccountsHistoryLoading(false);
-        return;
+        setClosedDrinkAccounts([]);setClosedDrinkAccountOrders({});
+        setDrinkAccountsHistoryLoading(false);return;
       }
       const grouped:Record<string,any[]>={};
       let ordersError:any=null;
-      for(let offset=0;offset<accounts.length;offset+=100) {
-        const ids=accounts.slice(offset,offset+100).map((account:any)=>account.id);
-        for(let from=0;;from+=1000) {
-          const page=await supabase.from("drink_account_orders").select("*")
-            .in("account_id",ids).order("created_at",{ascending:true}).range(from,from+999);
-          if(page.error){ordersError=page.error;break;}
-          (page.data||[]).forEach((order:any)=>{(grouped[order.account_id]||=[]).push(order);});
-          if(!page.data||page.data.length<1000)break;
+      if(!usedLocalHistory) {
+        for(let offset=0;offset<accounts.length;offset+=100) {
+          const ids=accounts.slice(offset,offset+100).map((account:any)=>account.id);
+          for(let from=0;;from+=1000) {
+            const page=await supabase.from("drink_account_orders").select("*")
+              .in("account_id",ids).order("created_at",{ascending:true}).range(from,from+999);
+            if(page.error){ordersError=page.error;break;}
+            (page.data||[]).forEach((order:any)=>{(grouped[order.account_id]||=[]).push(order);});
+            if(!page.data||page.data.length<1000)break;
+          }
+          if(ordersError)break;
         }
-        if(ordersError)break;
       }
       if(!alive)return;
-      if(ordersError) {
+      if(ordersError && isTauriDesktop()) {
+        try {
+          const cachedOrders=await readLocalTableSnapshot<any>("drink_account_orders_archive");
+          const ids=new Set(accounts.map((account:any)=>account.id));
+          cachedOrders.filter((order:any)=>ids.has(order.account_id)).forEach((order:any)=>{(grouped[order.account_id]||=[]).push(order);});
+          usedLocalHistory=true;
+        } catch {
+          setDrinkAccountsHistoryError("تم تحميل الحسابات لكن تعذر قراءة تفاصيلها المحلية.");
+        }
+      } else if(ordersError) {
         setDrinkAccountsHistoryError("تم تحميل الحسابات لكن تعذر تحميل تفاصيل بعض الطلبات: "+ordersError.message);
       }
       setClosedDrinkAccounts(accounts);
       setClosedDrinkAccountOrders(grouped);
+      if(isTauriDesktop() && !usedLocalHistory && !ordersError) {
+        try {
+          await Promise.all([
+            saveLocalTableSnapshot("drink_accounts_archive",accounts),
+            saveLocalTableSnapshot("drink_account_orders_archive",Object.values(grouped).flat())
+          ]);
+        } catch(cacheError) { console.warn("BeBo closed drink history cache failed",cacheError); }
+      }
+      if(usedLocalHistory) setDrinkAccountsHistoryError("الاتصال بالسحابة غير متاح. تم عرض آخر سجل محفوظ محليًا.");
       setDrinkAccountsHistoryLoading(false);
     }
     loadClosedDrinkAccounts();
