@@ -1197,7 +1197,7 @@ export default function App() {
             {saleProducts.length===0 && <small className="sales-hint">لا توجد منتجات مسجلة حاليًا؛ تقدر تسجل البيع بالمبلغ اليدوي.</small>}
           </form>
           <section className="sales-history-panel">
-            <div className="sales-panel-title"><h3>آخر عمليات البيع</h3><span>آخر 150 عملية</span></div>
+            <div className="sales-panel-title"><h3>سجل عمليات البيع</h3><span>{sales.length} عملية محمّلة</span></div>
             {salesLoading?<div className="devices-loading">جاري تحميل المبيعات...</div>:sales.length===0?<div className="devices-loading">مفيش عمليات بيع مسجلة لسه.</div>:<div className="sales-table-wrap"><table className="sales-table">
               <thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الدفع</th><th>التاريخ</th>{isOwner&&<th>إجراءات</th>}</tr></thead>
               <tbody>{sales.map(sale=><tr key={sale.id}>
@@ -1228,7 +1228,7 @@ export default function App() {
             <div className="sales-form-footer"><strong>المبلغ: {(Number(expenseAmount)||0).toFixed(2)} جنيه</strong><button type="submit" disabled={expenseSaving}>{expenseSaving?"جاري الحفظ...":"حفظ المصروف"}</button></div>
           </form>
           <section className="sales-history-panel">
-            <div className="sales-panel-title"><h3>سجل المصروفات</h3><span>آخر 200 عملية</span></div>
+            <div className="sales-panel-title"><h3>سجل المصروفات</h3><span>{expenses.length} عملية محمّلة</span></div>
             {expensesLoading?<div className="devices-loading">جاري تحميل المصروفات...</div>:expenses.length===0?<div className="devices-loading">مفيش مصروفات مسجلة لسه.</div>:<div className="sales-table-wrap"><table className="sales-table">
               <thead><tr><th>المصروف</th><th>النوع</th><th>المبلغ</th><th>الدفع</th><th>التاريخ</th><th>ملاحظات</th>{isOwner&&<th>إجراءات</th>}</tr></thead>
               <tbody>{expenses.map((x:any)=><tr key={x.id}><td>{x.title}</td><td>{x.category}</td><td className="sales-total-cell">{Number(x.amount).toFixed(2)} ج</td><td>{x.payment_method==="cash"?"نقدي":x.payment_method==="card"?"بطاقة":"إنستا باي"}</td><td>{new Date(x.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{x.notes||"—"}</td>{isOwner&&<td><button type="button" onClick={()=>editExpense(x)}>تعديل</button> <button type="button" onClick={()=>deleteExpense(x)}>حذف</button></td>}</tr>)}</tbody>
