@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges } from "./lib/desktopOffline";
+import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -213,6 +213,20 @@ export default function App() {
       idempotencyKey: newLocalUUID(),
       additionalSnapshots
     });
+  }
+
+  async function queueDesktopOfflineBatch(changes: Array<{
+    table:string;
+    operation:"insert"|"update"|"delete"|"upsert";
+    payload:Record<string,unknown>;
+    additionalSnapshots?:Array<{table:string;operation:"insert"|"update"|"delete"|"upsert";payload:Record<string,unknown>}>;
+  }>) {
+    if (!isTauriDesktop() || desktopStorageStatus !== "ready") throw new Error("التخزين المحلي غير جاهز.");
+    const actorUserId = await getDesktopActorUserId();
+    if (!actorUserId) throw new Error("جلسة الدخول غير متاحة محليًا.");
+    return await queueLocalChangesWithSnapshots(changes.map(change=>({
+      ...change,actorUserId,idempotencyKey:newLocalUUID()
+    })));
   }
 
   function ensureDeviceOnlineForWrite(): boolean {
@@ -682,17 +696,33 @@ export default function App() {
       }
       const productsResult = await supabase.from("products").select("id,name,category,price,stock,is_active").eq("is_active",true).order("name");
       if (!alive) return;
-      if (salesErrorResult) {
-        setSalesError("تعذر تحميل سجل المبيعات. راجع صلاحيات قاعدة البيانات.");
-        setSales([]);
-      } else {
-        setSales(salesRows);
+      let visibleSales = salesRows;
+      let visibleProducts = productsResult.data || [];
+      if (salesErrorResult || productsResult.error) {
+        if (isTauriDesktop()) {
+          try {
+            if (salesErrorResult) visibleSales = await readLocalTableSnapshot<any>("sales");
+            if (productsResult.error) visibleProducts = await readLocalTableSnapshot<any>("products");
+            setSalesError("الاتصال بالسحابة غير متاح. تم عرض آخر بيانات محفوظة محليًا.");
+          } catch {
+            setSalesError("تعذر تحميل المبيعات أو قراءة النسخة المحلية. اتصل بالإنترنت ثم حدّث الصفحة.");
+            if (salesErrorResult) visibleSales = [];
+            if (productsResult.error) visibleProducts = [];
+          }
+        } else {
+          if (salesErrorResult) { setSalesError("تعذر تحميل سجل المبيعات. راجع صلاحيات قاعدة البيانات."); visibleSales = []; }
+          if (productsResult.error) visibleProducts = [];
+        }
+      } else if (isTauriDesktop()) {
+        try {
+          await Promise.all([
+            saveLocalTableSnapshot("sales",salesRows),
+            saveLocalTableSnapshot("products",productsResult.data || [])
+          ]);
+        } catch (cacheError) { console.warn("BeBo sales cache failed",cacheError); }
       }
-      if (productsResult.error) {
-        setSaleProducts([]);
-      } else {
-        setSaleProducts(productsResult.data || []);
-      }
+      setSales(visibleSales);
+      setSaleProducts(visibleProducts);
       setSalesLoading(false);
     }
     loadSales();
@@ -725,22 +755,38 @@ export default function App() {
           loadError = result.error;
           loadData = result.data;
         } else {
-          loadError = loadError || null;
-          if (!alive) return;
-          setExpensesError("انتهت صلاحية جلسة الدخول. اعمل تسجيل خروج ثم ادخل تاني، وبعدها افتح المصروفات.");
-          setExpenses([]);
-          setExpensesLoading(false);
-          return;
+          loadError = loadError || new Error("انتهت صلاحية جلسة الدخول.");
         }
       }
       if (!alive) return;
       if (loadError) {
-        const authExpired = loadError.code === "PGRST303" || loadError.message?.toLowerCase().includes("jwt expired");
-        setExpensesError(authExpired
-          ? "انتهت صلاحية جلسة الدخول. اعمل تسجيل خروج ثم ادخل تاني، وبعدها افتح المصروفات."
-          : "تعذر تحميل المصروفات: " + loadError.message + (loadError.code ? " (كود: " + loadError.code + ")" : "") + (loadError.hint ? " — " + loadError.hint : ""));
-        setExpenses([]);
-      } else setExpenses(loadData || []);
+        if (isTauriDesktop()) {
+          try {
+            const cachedExpenses = await readLocalTableSnapshot<any>("expenses");
+            if (!alive) return;
+            setExpenses(cachedExpenses);
+            setExpensesError("الاتصال بالسحابة غير متاح. تم عرض آخر مصروفات محفوظة محليًا.");
+          } catch {
+            const authExpired = loadError.code === "PGRST303" || loadError.message?.toLowerCase().includes("jwt expired");
+            setExpensesError(authExpired
+              ? "انتهت صلاحية جلسة الدخول. اتصل بالإنترنت لتجديدها."
+              : "تعذر تحميل المصروفات أو قراءة النسخة المحلية: " + loadError.message);
+            setExpenses([]);
+          }
+        } else {
+          const authExpired = loadError.code === "PGRST303" || loadError.message?.toLowerCase().includes("jwt expired");
+          setExpensesError(authExpired
+            ? "انتهت صلاحية جلسة الدخول. اعمل تسجيل خروج ثم ادخل تاني، وبعدها افتح المصروفات."
+            : "تعذر تحميل المصروفات: " + loadError.message + (loadError.code ? " (كود: " + loadError.code + ")" : "") + (loadError.hint ? " — " + loadError.hint : ""));
+          setExpenses([]);
+        }
+      } else {
+        setExpenses(loadData || []);
+        if (isTauriDesktop()) {
+          try { await saveLocalTableSnapshot("expenses",loadData || []); }
+          catch (cacheError) { console.warn("BeBo expenses cache failed",cacheError); }
+        }
+      }
       setExpensesLoading(false);
     }
     loadExpenses();
