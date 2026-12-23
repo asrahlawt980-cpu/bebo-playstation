@@ -1352,6 +1352,7 @@ export default function App() {
     try {
       const account=await ensureDrinkAccount(type);
       const accountHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("drink_accounts",account.id):false;
+      const accountHasPendingOrders=isTauriDesktop()?await hasPendingLocalChange("drink_account_orders",account.id,"account_id"):false;
       const actorId=await getDesktopActorUserId();
       if(!actorId)throw new Error("جلسة الدخول غير متاحة.");
       const rows=drafts.flatMap(draft=>{
@@ -1368,7 +1369,7 @@ export default function App() {
         })
       })));
       let savedRows = rows;
-      if (isDesktopNetworkOffline() || accountHasPendingCreate) {
+      if (isDesktopNetworkOffline() || accountHasPendingCreate || accountHasPendingOrders) {
         const changes=await buildChanges(rows);
         await queueDesktopOfflineBatch(changes);
         const movements=changes.flatMap(change=>change.additionalSnapshots||[]).map(x=>x.payload);
@@ -1426,6 +1427,7 @@ export default function App() {
       table:"drink_account_orders_archive" as const,operation:"insert" as const,payload:order
     }));
     const accountHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("drink_accounts",account.id):false;
+    const accountHasPendingOrders=isTauriDesktop()?await hasPendingLocalChange("drink_account_orders",account.id,"account_id"):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("drink_accounts","update",patch,[
         {table:"drink_accounts_archive",operation:"insert",payload:archivedAccount},
@@ -1433,7 +1435,7 @@ export default function App() {
       ],operationId);
     };
     let closeError:any=null;
-    if(isDesktopNetworkOffline()||accountHasPendingCreate){
+    if(isDesktopNetworkOffline()||accountHasPendingCreate||accountHasPendingOrders){
       try{await applyLocal();}catch(error){closeError=error;}
     }else{
       const {error}=await supabase.rpc("apply_desktop_change",{
@@ -2485,7 +2487,7 @@ export default function App() {
       setDevices(old=>old.map(d=>d.id===device.id?{...d,...devicePatch}:d));
     };
     setDeviceError("");
-    if(isDesktopNetworkOffline()||sessionHasPendingCreate){
+    if(isDesktopNetworkOffline()||sessionHasPendingCreate||sessionHasPendingOrders){
       try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر إيقاف التايم محليًا.");}
       return;
     }
@@ -2978,6 +2980,7 @@ export default function App() {
       table:"session_orders_archive" as const,operation:"insert" as const,payload:order
     }));
     const sessionHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("device_sessions",pendingInvoice.sessionId):false;
+    const sessionHasPendingOrders=isTauriDesktop()?await hasPendingLocalChange("session_orders",pendingInvoice.sessionId,"session_id"):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",closedSession,[
         {table:"devices",operation:"update",payload:availableDevice},
