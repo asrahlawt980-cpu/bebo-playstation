@@ -78,6 +78,34 @@ async function getDatabase(): Promise<LocalDb> {
   return databasePromise;
 }
 
+type LocalSqlStatement = {
+  query: string;
+  values?: unknown[];
+  fetchRows?: boolean;
+};
+
+type LocalSqlResult = {
+  rowsAffected: number;
+  rows: Array<Record<string, unknown>>;
+};
+
+async function executeLocalTransaction(
+  statements: LocalSqlStatement[]
+): Promise<LocalSqlResult[]> {
+  if (!statements.length) return [];
+  if (!isTauriDesktop()) throw new Error("local_database_available_only_in_desktop_app");
+  const runtimeWindow = window as Window & {
+    __TAURI__?: {
+      core?: {
+        invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+      };
+    };
+  };
+  const invoke = runtimeWindow.__TAURI__?.core?.invoke;
+  if (!invoke) throw new Error("desktop_transaction_command_unavailable");
+  return await invoke<LocalSqlResult[]>("execute_local_transaction", { statements });
+}
+
 /**
  * Creates only local desktop tables. It never connects to Supabase and never
  * changes remote application data.
