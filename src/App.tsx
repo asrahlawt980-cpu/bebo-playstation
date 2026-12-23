@@ -376,16 +376,38 @@ export default function App() {
     let alive = true;
     async function loadArchive() {
       setArchiveLoading(true); setArchiveError("");
-      const {data,error} = await supabase.from("device_sessions").select("*").not("ended_at","is",null).order("ended_at",{ascending:false});
+      let rows:any[] = [];
+      let archiveQueryError:any = null;
+      for (let from=0;;from+=1000) {
+        const page = await supabase.from("device_sessions").select("*")
+          .not("ended_at","is",null).order("ended_at",{ascending:false})
+          .range(from,from+999);
+        if (page.error) { archiveQueryError=page.error; break; }
+        rows=rows.concat(page.data||[]);
+        if (!page.data || page.data.length<1000) break;
+      }
       if (!alive) return;
-      if (error) { setArchiveError("تعذر تحميل سجل الجلسات: " + error.message + (error.code ? " (كود: " + error.code + ")" : "")); setArchivedSessions([]); setArchiveLoading(false); return; }
-      const rows = data || []; setArchivedSessions(rows);
+      if (archiveQueryError) {
+        setArchiveError("تعذر تحميل سجل الجلسات: " + archiveQueryError.message + (archiveQueryError.code ? " (كود: " + archiveQueryError.code + ")" : ""));
+        setArchivedSessions([]); setArchiveLoading(false); return;
+      }
+      setArchivedSessions(rows);
       if (rows.length) {
-        const {data: orders,error:ordersError} = await supabase.from("session_orders").select("*").in("session_id",rows.map((x:any)=>x.id)).order("created_at");
-        if (!alive) return;
-        if (ordersError) setArchiveError("تم تحميل الجلسات لكن تعذر تحميل تفاصيل الطلبات.");
         const grouped:Record<string,any[]> = {};
-        (orders || []).forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
+        let ordersError:any = null;
+        for (let offset=0;offset<rows.length;offset+=100) {
+          const sessionIds=rows.slice(offset,offset+100).map((x:any)=>x.id);
+          for (let from=0;;from+=1000) {
+            const page=await supabase.from("session_orders").select("*")
+              .in("session_id",sessionIds).order("created_at").range(from,from+999);
+            if (page.error) { ordersError=page.error; break; }
+            (page.data||[]).forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
+            if (!page.data || page.data.length<1000) break;
+          }
+          if (ordersError) break;
+        }
+        if (!alive) return;
+        if (ordersError) setArchiveError("تم تحميل الجلسات لكن تعذر تحميل تفاصيل بعض الطلبات: "+ordersError.message);
         setArchivedOrders(grouped);
       } else { setArchivedOrders({}); }
       setArchiveLoading(false);
@@ -510,13 +532,22 @@ export default function App() {
       setFridgeLoading(true);
       setFridgeError("");
       const period = fridgeMonth + "-01";
-      const [itemsResult, movementsResult, stocktakeResult, menuResult, productsResult] = await Promise.all([
+      const [itemsResult, stocktakeResult, menuResult, productsResult] = await Promise.all([
         supabase.from("fridge_inventory_items").select("*").eq("is_active",true).order("name"),
-        supabase.from("fridge_stock_movements").select("*").eq("period_month",period).order("created_at"),
         supabase.from("fridge_stocktakes").select("id").eq("period_month",period).maybeSingle(),
         supabase.from("bebo_menu").select("id,category_ar,name_ar,price,is_active").eq("is_active",true).order("category_ar").order("name_ar"),
         supabase.from("products").select("id,name,category,price,is_active").eq("is_active",true).eq("category","cold").order("name")
       ]);
+      let movementRows:any[] = [];
+      let movementError:any = null;
+      for (let from=0;;from+=1000) {
+        const page=await supabase.from("fridge_stock_movements").select("*")
+          .eq("period_month",period).order("created_at").range(from,from+999);
+        if (page.error) { movementError=page.error; break; }
+        movementRows=movementRows.concat(page.data||[]);
+        if (!page.data || page.data.length<1000) break;
+      }
+      const movementsResult={data:movementRows,error:movementError};
       if (!alive) return;
       const failedChecks: { name: string; error: any }[] = [];
       if (itemsResult.error) failedChecks.push({ name: "أصناف الجرد", error: itemsResult.error });
@@ -559,24 +590,37 @@ export default function App() {
     let alive = true;
     async function loadDrinkAccounts() {
       setDrinkAccountError("");
-      const [accountsResult,ordersResult] = await Promise.all([
-        supabase.from("drink_accounts").select("*").order("opened_at",{ascending:false}),
-        supabase.from("drink_account_orders").select("*").order("created_at",{ascending:true})
-      ]);
+      const accountsResult=await supabase.from("drink_accounts").select("*")
+        .is("closed_at",null).order("opened_at",{ascending:false});
       if (!alive) return;
-      if (accountsResult.error || ordersResult.error) {
+      if (accountsResult.error) {
         setDrinkAccountError("تعذر تحميل حسابات المشروبات. تأكد من تنفيذ تحديث قاعدة البيانات.");
         return;
       }
-      const accountRows=accountsResult.data||[];
-      const orderRows=ordersResult.data||[];
       const current:Record<string,any|null>={mohamed:null,external:null};
       const grouped:Record<string,any[]>={mohamed:[],external:[]};
-      accountRows.filter((x:any)=>!x.closed_at).forEach((x:any)=>{current[x.account_type]=x;});
-      accountRows.forEach((account:any)=>{
-        const rows=orderRows.filter((o:any)=>o.account_id===account.id);
-        if (account.closed_at) return;
-        grouped[account.account_type]=rows;
+      (accountsResult.data||[]).forEach((account:any)=>{current[account.account_type]=account;});
+      const openIds=(accountsResult.data||[]).map((account:any)=>account.id);
+      let orderRows:any[]=[];
+      let ordersError:any=null;
+      if (openIds.length) {
+        for (let from=0;;from+=1000) {
+          const page=await supabase.from("drink_account_orders").select("*")
+            .in("account_id",openIds).order("created_at",{ascending:true})
+            .range(from,from+999);
+          if (page.error) { ordersError=page.error; break; }
+          orderRows=orderRows.concat(page.data||[]);
+          if (!page.data || page.data.length<1000) break;
+        }
+      }
+      if (!alive) return;
+      if (ordersError) {
+        setDrinkAccountError("تعذر تحميل كل طلبات حسابات المشروبات: "+ordersError.message);
+        return;
+      }
+      orderRows.forEach((order:any)=>{
+        const type=(accountsResult.data||[]).find((account:any)=>account.id===order.account_id)?.account_type;
+        if(type) grouped[type].push(order);
       });
       setDrinkAccounts(current);
       setDrinkAccountOrders(grouped);
@@ -900,7 +944,7 @@ export default function App() {
     const value = Number(devicePrices[deviceId]);
     if (!Number.isFinite(value) || value < 1) { setDeviceError("اكتب سعرًا صحيحًا أكبر من صفر."); return; }
     setSavingDevice(deviceId); setDeviceError("");
-    const {data,error} = await supabase.from("devices").update({hourly_rate:value}).eq("id",deviceId).select("id,name,hourly_rate,status").single();
+    const {data,error} = await supabase.from("devices").update({hourly_rate:value}).eq("id",deviceId).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
     if (error) setDeviceError("تعذر حفظ السعر. حاول مرة أخرى.");
     else setDevices(old=>old.map(d=>d.id===deviceId?data:d));
     setSavingDevice(null);
