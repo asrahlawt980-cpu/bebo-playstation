@@ -586,3 +586,22 @@ footer {
 .drink-account-add-button:hover{transform:translateY(-1px);border-color:#55b7f3;background:linear-gradient(135deg,#174b70,#143653)}
 .drink-account-add-button:disabled{opacity:.55;cursor:not-allowed;transform:none}
 .drink-account-add-area>small{color:#8fa5bd;font-size:10px;text-align:center}
+
+
+/* Compact manual extras for devices and drink accounts */
+.manual-add-area{margin-top:7px}
+.manual-add-area button{border-color:#3a795f!important;background:linear-gradient(135deg,#123c31,#102a27)!important;color:#c8f5df!important}
+.manual-account-add-button{border-color:#3a795f!important;background:linear-gradient(135deg,#123c31,#102a27)!important;color:#c8f5df!important}
+.manual-addition-modal{width:min(100%,430px);display:grid;gap:14px;padding:22px;background:#101b2b;border:1px solid #31506f;border-radius:18px;box-shadow:0 24px 90px #000b;color:#edf5ff}
+.manual-addition-modal>label{display:grid;gap:7px;color:#b9cbe0;font-size:12px;font-weight:700}
+.manual-addition-modal>label input{width:100%;padding:12px;background:#080f1a;border:1px solid #2a3e56;border-radius:9px;color:#eaf3ff;font:inherit;font-size:13px;outline:none}
+.manual-addition-modal>label input:focus{border-color:#398ac0}
+.manual-add-quantity{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:#0a1421;border:1px solid #26384d;border-radius:11px;color:#b9cbe0;font-size:12px}
+.manual-add-quantity>div{display:flex;align-items:center;gap:13px}
+.manual-add-quantity button{display:grid;place-items:center;width:34px;height:34px;border:1px solid #315b7b;border-radius:9px;background:#123b5b;color:#e3f4ff;font-size:21px;font-weight:800;cursor:pointer}
+.manual-add-quantity button:disabled{opacity:.4;cursor:not-allowed}
+.manual-add-quantity strong{min-width:22px;text-align:center;color:#fff;font-size:17px}
+.manual-add-total{display:flex;justify-content:space-between;align-items:center;padding:13px 14px;background:#102b25;border:1px solid #285c4b;border-radius:11px;color:#a8cbbd;font-size:12px}
+.manual-add-total strong{color:#8ce1b5;font-size:19px}
+.manual-addition-modal .duration-actions{margin-top:0}
+@media(max-width:480px){.manual-addition-modal{padding:16px}}
