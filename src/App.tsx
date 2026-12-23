@@ -1351,6 +1351,7 @@ export default function App() {
     setDrinkAccountSaving(true);setDrinkAccountError("");
     try {
       const account=await ensureDrinkAccount(type);
+      const accountHasPendingCreate=await hasPendingLocalChange("drink_accounts",account.id);
       const actorId=await getDesktopActorUserId();
       if(!actorId)throw new Error("جلسة الدخول غير متاحة.");
       const rows=drafts.flatMap(draft=>{
@@ -1367,7 +1368,7 @@ export default function App() {
         })
       })));
       let savedRows = rows;
-      if (isDesktopNetworkOffline()) {
+      if (isDesktopNetworkOffline() || accountHasPendingCreate) {
         const changes=await buildChanges(rows);
         await queueDesktopOfflineBatch(changes);
         const movements=changes.flatMap(change=>change.additionalSnapshots||[]).map(x=>x.payload);
@@ -1424,6 +1425,7 @@ export default function App() {
     const archivedOrders=(drinkAccountOrders[type]||[]).map((order:any)=>({
       table:"drink_account_orders_archive" as const,operation:"insert" as const,payload:order
     }));
+    const accountHasPendingCreate=await hasPendingLocalChange("drink_accounts",account.id);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("drink_accounts","update",patch,[
         {table:"drink_accounts_archive",operation:"insert",payload:archivedAccount},
@@ -1431,7 +1433,7 @@ export default function App() {
       ],operationId);
     };
     let closeError:any=null;
-    if(isDesktopNetworkOffline()){
+    if(isDesktopNetworkOffline()||accountHasPendingCreate){
       try{await applyLocal();}catch(error){closeError=error;}
     }else{
       const {error}=await supabase.rpc("apply_desktop_change",{
@@ -1482,12 +1484,13 @@ export default function App() {
       }):[];
     const movementRows=movementSnapshots.map(x=>x.payload);
     const operationId=newLocalUUID();
+    const recordHasPendingCreate=await hasPendingLocalChange("drink_account_orders",order.id);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("drink_account_orders","delete",{id:order.id},movementSnapshots,operationId);
       setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
       if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
     };
-    if(isDesktopNetworkOffline()){
+    if(isDesktopNetworkOffline()||recordHasPendingCreate){
       try{await applyLocal();}catch{setDrinkAccountError("تعذر حذف الطلب محليًا.");}
       return;
     }
@@ -2028,11 +2031,12 @@ export default function App() {
     setExpensesError("");
     if(isTauriDesktop()){
       const operationId=newLocalUUID();
+      const recordHasPendingCreate=await hasPendingLocalChange("expenses",item.id);
       const applyLocal=async()=>{
         await queueDesktopOfflineChange("expenses","delete",{id:item.id},[],operationId);
         setExpenses(old=>old.filter(x=>x.id!==item.id));
       };
-      if(isDesktopNetworkOffline()){
+      if(isDesktopNetworkOffline()||recordHasPendingCreate){
         try{await applyLocal();}catch(error){setExpensesError(error instanceof Error?error.message:"تعذر حذف المصروف محليًا.");}
         return;
       }
@@ -2697,12 +2701,13 @@ export default function App() {
       }):[];
     const movementRows=movementSnapshots.map(x=>x.payload);
     const operationId=newLocalUUID();
+    const recordHasPendingCreate=await hasPendingLocalChange("session_orders",orderId);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("session_orders","delete",{id:orderId},movementSnapshots,operationId);
       setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
       if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
     };
-    if(isDesktopNetworkOffline()){
+    if(isDesktopNetworkOffline()||recordHasPendingCreate){
       try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر حذف الطلب محليًا.");}
       return;
     }
