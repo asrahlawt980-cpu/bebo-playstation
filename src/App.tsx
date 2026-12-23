@@ -309,9 +309,17 @@ export default function App() {
         if (alive) {
           setDesktopSyncPending(summary.pending);
           setDesktopSyncError(summary.lastError || "");
+          if (summary.lastError && isDesktopConnectivityError({message:summary.lastError})) {
+            setDesktopCloudUnavailable(true);
+          } else if (summary.processed > 0) {
+            setDesktopCloudUnavailable(false);
+          }
         }
       } catch (syncError) {
-        if (alive) setDesktopSyncError(syncError instanceof Error ? syncError.message : "تعذر تشغيل المزامنة.");
+        if (alive) {
+          setDesktopSyncError(syncError instanceof Error ? syncError.message : "تعذر تشغيل المزامنة.");
+          if (isDesktopConnectivityError(syncError)) setDesktopCloudUnavailable(true);
+        }
         await refreshPendingCount();
       } finally {
         running = false;
