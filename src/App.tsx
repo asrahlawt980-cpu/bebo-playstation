@@ -2423,7 +2423,7 @@ export default function App() {
   async function pauseDeviceSession(device:any) {
     if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
-    if(!session || session.paused_at) return;
+    if(!session||session.paused_at)return;
     const actorId=await getDesktopActorUserId();
     if(!actorId){setDeviceError("جلسة الدخول غير متاحة.");return;}
     const pausedAt=new Date().toISOString();
@@ -2434,8 +2434,6 @@ export default function App() {
       id:session.id,device_id:device.id,...sessionPatch,
       __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
     };
-    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
-    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
     const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
@@ -2470,14 +2468,14 @@ export default function App() {
   async function resumeDeviceSession(device:any) {
     if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
-    if(!session?.paused_at) return;
+    if(!session?.paused_at)return;
     const actorId=await getDesktopActorUserId();
     if(!actorId){setDeviceError("جلسة الدخول غير متاحة.");return;}
     const now=Date.now();
     const pausedSeconds=Number(session.paused_duration_seconds||0)+Math.max(0,Math.floor((now-new Date(session.paused_at).getTime())/1000));
-    const plannedEnd=session.session_mode==="timed" && session.planned_duration_minutes
-      ? new Date(new Date(session.started_at).getTime()+Number(session.planned_duration_minutes)*60000+pausedSeconds*1000).toISOString()
-      : null;
+    const plannedEnd=session.session_mode==="timed"&&session.planned_duration_minutes
+      ?new Date(new Date(session.started_at).getTime()+Number(session.planned_duration_minutes)*60000+pausedSeconds*1000).toISOString()
+      :null;
     const operationId=newLocalUUID();
     const sessionPatch={paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd};
     const devicePatch={session_end_at:plannedEnd};
@@ -2485,6 +2483,7 @@ export default function App() {
       id:session.id,device_id:device.id,...sessionPatch,
       __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
     };
+    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
         {table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}
@@ -2515,11 +2514,11 @@ export default function App() {
     catch(cacheError){console.warn("BeBo resume cache failed",cacheError);}
   }
 
-  async function convertSessionToTimed(device:any, selectedMinutes?:number) {
+  async function convertSessionToTimed(device:any,selectedMinutes?:number) {
     if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     const minutes=Number(selectedMinutes??sessionConvertMinutes[device.id]??60);
-    if(!session || !Number.isInteger(minutes) || minutes<1 || minutes>1440){
+    if(!session||!Number.isInteger(minutes)||minutes<1||minutes>1440){
       setDeviceError("حدد مدة صحيحة من دقيقة إلى 24 ساعة.");return;
     }
     const actorId=await getDesktopActorUserId();
@@ -2534,6 +2533,7 @@ export default function App() {
       id:session.id,device_id:device.id,...sessionPatch,
       __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
     };
+    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
         {table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}
