@@ -269,7 +269,7 @@ export default function App() {
     createdBy:string|null|undefined;
     createdAt:string;
   }):Promise<Array<{table:string;operation:"insert";payload:Record<string,unknown>}>>{
-    if(!input.matchId||!Number.isFinite(input.quantity)||input.quantity<=0)return [];
+    if(!isTauriDesktop()||!input.matchId||!Number.isFinite(input.quantity)||input.quantity<=0)return [];
     const items=await readLocalTableSnapshot<any>("fridge_inventory_items");
     return items.filter(item=>item.is_active!==false&&item[input.matchBy]===input.matchId)
       .map(item=>({
@@ -1351,7 +1351,7 @@ export default function App() {
     setDrinkAccountSaving(true);setDrinkAccountError("");
     try {
       const account=await ensureDrinkAccount(type);
-      const accountHasPendingCreate=await hasPendingLocalChange("drink_accounts",account.id);
+      const accountHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("drink_accounts",account.id):false;
       const actorId=await getDesktopActorUserId();
       if(!actorId)throw new Error("جلسة الدخول غير متاحة.");
       const rows=drafts.flatMap(draft=>{
@@ -1425,7 +1425,7 @@ export default function App() {
     const archivedOrders=(drinkAccountOrders[type]||[]).map((order:any)=>({
       table:"drink_account_orders_archive" as const,operation:"insert" as const,payload:order
     }));
-    const accountHasPendingCreate=await hasPendingLocalChange("drink_accounts",account.id);
+    const accountHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("drink_accounts",account.id):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("drink_accounts","update",patch,[
         {table:"drink_accounts_archive",operation:"insert",payload:archivedAccount},
@@ -1685,10 +1685,12 @@ export default function App() {
       const actorId=await getDesktopActorUserId();
       if(isTauriDesktop()&&!actorId)throw new Error("جلسة الدخول غير متاحة.");
       const period=fridgeMonth+"-01";
-      const [cachedHeaders,cachedDetails]=await Promise.all([
-        readLocalTableSnapshot<any>("fridge_stocktakes"),
-        readLocalTableSnapshot<any>("fridge_stocktake_items")
-      ]);
+      const [cachedHeaders,cachedDetails]=isTauriDesktop()
+        ?await Promise.all([
+          readLocalTableSnapshot<any>("fridge_stocktakes"),
+          readLocalTableSnapshot<any>("fridge_stocktake_items")
+        ])
+        :[[],[]] as any;
       let existingHeader=cachedHeaders.find((x:any)=>x.period_month===period)||null;
       let existingDetails=existingHeader
         ?cachedDetails.filter((x:any)=>x.stocktake_id===existingHeader.id):[];
@@ -2359,7 +2361,7 @@ export default function App() {
       session_mode: mode, session_end_at: plannedEnd
     };
 
-    const deviceHasPendingCreate=await hasPendingLocalChange("devices",device.id);
+    const deviceHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("devices",device.id):false;
     const applyLocal = async () => {
       await queueDesktopOfflineChange("device_sessions","insert",session,[{
         table:"devices",operation:"update",payload:updatedDevice
@@ -2438,7 +2440,7 @@ export default function App() {
       id:session.id,device_id:device.id,...sessionPatch,
       __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
     };
-    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
+    const sessionHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("device_sessions",session.id):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
         {table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}
@@ -2487,7 +2489,7 @@ export default function App() {
       id:session.id,device_id:device.id,...sessionPatch,
       __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
     };
-    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
+    const sessionHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("device_sessions",session.id):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
         {table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}
@@ -2537,7 +2539,7 @@ export default function App() {
       id:session.id,device_id:device.id,...sessionPatch,
       __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
     };
-    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
+    const sessionHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("device_sessions",session.id):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
         {table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}
@@ -2575,7 +2577,7 @@ export default function App() {
     const drafts=drinkDrafts[deviceId]||[];
     if(!session || drafts.length===0) { setDeviceError("اختار مشروب واحد على الأقل."); return; }
     setDrinkSaving(true);
-    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
+    const sessionHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("device_sessions",session.id):false;
     if (isDesktopNetworkOffline() || sessionHasPendingCreate) {
       try {
         const actorId = await getDesktopActorUserId();
@@ -2938,7 +2940,7 @@ export default function App() {
     const archivedOrders=(pendingInvoice.orders||[]).map((order:any)=>({
       table:"session_orders_archive" as const,operation:"insert" as const,payload:order
     }));
-    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",pendingInvoice.sessionId);
+    const sessionHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("device_sessions",pendingInvoice.sessionId):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",closedSession,[
         {table:"devices",operation:"update",payload:availableDevice},
