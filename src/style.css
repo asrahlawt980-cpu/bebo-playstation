@@ -550,3 +550,30 @@ footer {
 .expiry-alert-actions button:hover{filter:brightness(1.12);transform:translateY(-1px)}
 @keyframes expiryAlertIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:520px){.expiry-alert-modal{padding:24px 17px 18px}.expiry-alert-modal h2{font-size:29px}.expiry-alert-actions{grid-template-columns:1fr}.expiry-alert-dismiss{order:2}}
+
+
+/* Independent drink accounts — device-style cards, without timers */
+.drink-account-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:4px}
+.drink-account-card{display:flex;flex-direction:column;gap:12px;background:linear-gradient(155deg,#101e30 0%,#0c1624 72%);border-color:#29415d;box-shadow:0 10px 24px rgba(0,0,0,.16)}
+.drink-account-icon{background:#153047;color:#68c5e8}
+.drink-account-title{font-size:20px!important;margin:0!important;color:#f1f7ff}
+.drink-account-subtitle{font-size:11px!important;color:#8da5bf!important;margin:-8px 0 2px!important}
+.drink-account-form{padding:14px;background:#0a1421;border:1px solid #22364d;border-radius:12px;gap:11px}
+.drink-account-form label{font-size:11px;font-weight:700}
+.drink-account-form input{padding:12px!important;border-radius:10px!important}
+.drink-account-form .sales-form-footer{margin-top:2px;padding-top:12px;align-items:center}
+.drink-account-form .sales-form-footer span{font-size:10px;color:#8298b0}
+.drink-orders-panel{padding:14px;background:#0a1421;border:1px solid #22364d;border-radius:12px;min-width:0}
+.drink-orders-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.drink-orders-heading h4{margin:0;color:#eaf3ff;font-size:13px}
+.drink-orders-heading span{font-size:10px;color:#85c9ee;background:#102943;border:1px solid #244c6b;border-radius:20px;padding:5px 9px}
+.drink-orders-panel>p{font-size:11px;color:#8095ad;text-align:center;padding:14px 0}
+.drink-orders-panel .sales-table-wrap{border:1px solid #1e3044;border-radius:9px}
+.drink-orders-panel .sales-table{min-width:590px}
+.drink-orders-panel .sales-table th{background:#122238}
+.drink-account-total{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:13px 14px;border-radius:10px;background:#102b25;border:1px solid #285c4b;color:#a8cbbd;font-size:12px}
+.drink-account-total strong{color:#8ce1b5;font-size:19px;font-variant-numeric:tabular-nums}
+.drink-account-total small{font-size:10px;font-weight:500}
+.drink-account-card .invoice-close-button{width:100%;margin-top:0}
+@media(max-width:850px){.drink-account-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.drink-account-form{grid-template-columns:1fr}.drink-account-form .sales-notes-field{grid-column:auto}.drink-account-form .sales-form-footer{flex-direction:column;align-items:stretch}.drink-account-form .sales-form-footer button{width:100%}}
