@@ -547,6 +547,15 @@ export async function syncPendingLocalChanges(
         p_discount_amount: change.payload.discount_amount ?? 0,
         p_discount_reason: change.payload.discount_reason ?? null
       };
+    } else if (change.payload.__bebo_sync_action === "update_device_session") {
+      rpcName = "update_device_session_offline";
+      rpcArgs = {
+        p_operation_id: change.idempotency_key,
+        p_session_id: change.payload.id,
+        p_device_id: change.payload.device_id,
+        p_session_patch: change.payload.session_patch,
+        p_device_patch: change.payload.device_patch
+      };
     }
 
     const { error } = await client.rpc(rpcName, rpcArgs);
