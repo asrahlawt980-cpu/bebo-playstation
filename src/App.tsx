@@ -1324,9 +1324,9 @@ export default function App() {
         await queueDesktopOfflineChange("devices","insert",row);
         setDevices(old=>[...old,row].sort((a:any,b:any)=>{
           const an=String(a.name||"").trim().toUpperCase(),bn=String(b.name||"").trim().toUpperCase();
-          const av=/\\bVIP\\b/.test(an),bv=/\\bVIP\\b/.test(bn);
+          const av=/\bVIP\b/.test(an),bv=/\bVIP\b/.test(bn);
           if(av!==bv)return av?1:-1;
-          const ap=an.match(/^PS\\s*([0-9]+)$/),bp=bn.match(/^PS\\s*([0-9]+)$/);
+          const ap=an.match(/^PS\s*([0-9]+)$/),bp=bn.match(/^PS\s*([0-9]+)$/);
           if(ap&&bp)return Number(ap[1])-Number(bp[1]);
           if(ap)return -1;if(bp)return 1;
           return an.localeCompare(bn,"en",{numeric:true});
