@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette } from "lucide-react";
+import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
 function cairoMonth(value: string) {
@@ -174,12 +174,16 @@ export default function App() {
   const [employeePassword, setEmployeePassword] = useState("");
   const [editingEmployee, setEditingEmployee] = useState<any | null>(null);
   const employeeFormRef = useRef<HTMLFormElement | null>(null);
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [backupProgress, setBackupProgress] = useState("");
+  const [backupError, setBackupError] = useState("");
+  const [backupNotice, setBackupNotice] = useState("");
   const isOwner = profile?.role === "owner";
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
 
   useEffect(() => {
     if (!profile) return;
-    const allowedSections = ["الرئيسية","الأجهزة","منيو بيبو","الجلسات","سجل حسابات المشروبات","المبيعات","جرد التلاجة","المصروفات","الخزنة والتقارير", ...(profile.role === "owner" ? ["الموظفين"] : [])];
+    const allowedSections = ["الرئيسية","الأجهزة","منيو بيبو","الجلسات","سجل حسابات المشروبات","المبيعات","جرد التلاجة","المصروفات","الخزنة والتقارير", ...(profile.role === "owner" ? ["الموظفين","النسخ الاحتياطي"] : [])];
     if (!allowedSections.includes(activeSection)) setActiveSection("الرئيسية");
     else localStorage.setItem("bebo_active_section", activeSection);
   }, [profile, activeSection]);
@@ -1488,8 +1492,76 @@ export default function App() {
     setPassword("");
   }
 
+  async function downloadFullBackup() {
+    if (!isOwner || backupLoading) return;
+    const tables = [
+      {name:"devices",label:"الأجهزة والأسعار"},
+      {name:"device_sessions",label:"الجلسات والفواتير"},
+      {name:"session_orders",label:"طلبات الرومات"},
+      {name:"sales",label:"المبيعات"},
+      {name:"expenses",label:"المصروفات"},
+      {name:"bebo_menu",label:"قائمة المنيو"},
+      {name:"products",label:"الأصناف"},
+      {name:"fridge_inventory_items",label:"أصناف مخزون التلاجة"},
+      {name:"fridge_stocktakes",label:"عمليات الجرد الفعلي"},
+      {name:"fridge_stocktake_items",label:"تفاصيل الجرد الفعلي"},
+      {name:"fridge_stock_movements",label:"حركة المخزون"},
+      {name:"drink_accounts",label:"حسابات المشروبات"},
+      {name:"drink_account_orders",label:"طلبات حسابات المشروبات"}
+    ];
+    setBackupLoading(true);
+    setBackupError("");
+    setBackupNotice("");
+    setBackupProgress("بدء تجهيز النسخة الاحتياطية...");
+    try {
+      const exported:Record<string,any[]> = {};
+      let totalRows = 0;
+      for (let index=0;index<tables.length;index++) {
+        const table=tables[index];
+        setBackupProgress("جاري تصدير "+table.label+" ("+(index+1)+"/"+tables.length+")");
+        const rows:any[]=[];
+        for (let offset=0;;offset+=1000) {
+          const {data,error}=await supabase.from(table.name).select("*").range(offset,offset+999);
+          if (error) throw new Error("تعذر تصدير "+table.label+": "+error.message);
+          const batch=data||[];
+          rows.push(...batch);
+          if (batch.length<1000) break;
+        }
+        exported[table.name]=rows;
+        totalRows+=rows.length;
+      }
+      const exportedAt=new Date().toISOString();
+      const backup={
+        application:"BeBo PlayStation",
+        backupVersion:1,
+        exportedAt,
+        note:"نسخة بيانات التشغيل. لا تشمل حسابات الدخول أو كلمات المرور.",
+        tableCount:tables.length,
+        totalRows,
+        tables:exported
+      };
+      const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json;charset=utf-8"});
+      const url=window.URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      const stamp=new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(new Date()).replace(" ","_").replace(/:/g,"-");
+      link.href=url;
+      link.download="BeBo-Backup-"+stamp+".json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(()=>window.URL.revokeObjectURL(url),1500);
+      setBackupNotice("تم تنزيل النسخة الاحتياطية بنجاح: "+tables.length+" جدول و"+totalRows.toLocaleString("ar-EG")+" سجل.");
+      setBackupProgress("");
+    } catch (error:any) {
+      setBackupError(error?.message||"تعذر إنشاء النسخة الاحتياطية. لم يتم تنزيل ملف ناقص.");
+      setBackupProgress("");
+    } finally {
+      setBackupLoading(false);
+    }
+  }
+
   if (profile) {
-    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"سجل حسابات المشروبات",icon:Receipt},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},...(isOwner?[{name:"الموظفين",icon:Users}]:[])];
+    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"سجل حسابات المشروبات",icon:Receipt},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},...(isOwner?[{name:"الموظفين",icon:Users},{name:"النسخ الاحتياطي",icon:ShieldCheck}]:[])];
     const CurrentIcon = sections.find(x=>x.name===activeSection)?.icon || LayoutDashboard;
     const roomRevenue = cashReportSessions.reduce((sum:number,row:any)=>sum+Number(row.total_charge||0),0);
     const salesAmount = (method:string) => cashReportSales.filter((row:any)=>row.payment_method===method)
@@ -1893,6 +1965,28 @@ export default function App() {
               </table></div>}
             </section>
           </>}
+        </div>:activeSection==="النسخ الاحتياطي" && isOwner?<div className="devices-section backup-section">
+          <div className="devices-intro"><div><h2>النسخ الاحتياطي</h2><p>احتفظ بنسخة من بيانات التشغيل والسجلات في ملف على جهازك.</p></div><span><ShieldCheck size={15}/> للمالك فقط</span></div>
+          {backupError && <div className="device-error" role="alert">{backupError}</div>}
+          {backupNotice && <div className="employee-notice" role="status">{backupNotice}</div>}
+          <section className="backup-main-card">
+            <div className="backup-icon"><ShieldCheck size={30}/></div>
+            <div className="backup-main-copy">
+              <span className="backup-kicker">BEBO DATA PROTECTION</span>
+              <h3>نسخة احتياطية شاملة</h3>
+              <p>تجمع بيانات الأجهزة والجلسات والفواتير والمبيعات والمصروفات والمنيو والمخزون والجرد وحسابات المشروبات في ملف JSON واحد.</p>
+            </div>
+            <button type="button" className="backup-download-button" onClick={downloadFullBackup} disabled={backupLoading}>
+              <Download size={18}/>{backupLoading?"جاري تجهيز النسخة...":"تنزيل النسخة الاحتياطية"}
+            </button>
+            {backupLoading && <div className="backup-progress"><span className="backup-spinner"/><span>{backupProgress}</span></div>}
+          </section>
+          <div className="backup-info-grid">
+            <article className="backup-info-card"><strong>13 جدول بيانات</strong><span>سجلات التشغيل والمحاسبة والمخزون</span></article>
+            <article className="backup-info-card"><strong>كل السجلات</strong><span>يتم تحميل البيانات على دفعات حتى لا يقتصر التصدير على أحدث 1000 سجل</span></article>
+            <article className="backup-info-card"><strong>بدون تعديل</strong><span>التنزيل للقراءة والحفظ فقط ولا يحذف أو يغير أي بيانات</span></article>
+          </div>
+          <div className="backup-warning"><ShieldCheck size={17}/><p>احفظ الملف في مكان آمن. النسخة لا تحتوي على أسماء مستخدمي الموظفين أو كلمات المرور، ولا تستبدل النسخ الاحتياطية الرسمية لقاعدة البيانات.</p></div>
         </div>:activeSection==="الموظفين" && isOwner?<div className="devices-section employees-section">
           <div className="devices-intro"><div><h2>إدارة الموظفين</h2><p>إضافة الحسابات وتعديل بياناتها والتحكم في تفعيلها — المالك فقط.</p></div><span>{employees.length} موظف</span></div>
           {employeeError && <div className="device-error" role="alert">{employeeError}</div>}
