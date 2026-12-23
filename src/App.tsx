@@ -40,6 +40,7 @@ export default function App() {
   const [durationModalDeviceId, setDurationModalDeviceId] = useState<string | null>(null);
   const [durationChoice, setDurationChoice] = useState(60);
   const [clockNow, setClockNow] = useState(Date.now());
+  const [dismissedExpiryAlerts, setDismissedExpiryAlerts] = useState<Record<string,boolean>>({});
   const [menuItems, setMenuItems] = useState<{id:string;category_ar:string;name_ar:string;price:number;is_active:boolean}[]>([]);
   const [activeSessions, setActiveSessions] = useState<Record<string,any>>({});
   const [sessionOrders, setSessionOrders] = useState<Record<string,any[]>>({});
@@ -1515,6 +1516,27 @@ export default function App() {
           </section>
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
+        {(() => {
+          const expiredDevice = !pendingInvoice ? devices.find((d:any) =>
+            d.status==="busy" && d.session_mode==="timed" && d.session_end_at &&
+            !activeSessions[d.id]?.paused_at && clockNow>=new Date(d.session_end_at).getTime() &&
+            !dismissedExpiryAlerts[d.id+"_"+d.session_end_at]
+          ) : null;
+          if (!expiredDevice) return null;
+          return <div className="invoice-overlay expiry-alert-overlay" role="presentation">
+            <section className="expiry-alert-modal" role="alertdialog" aria-modal="true" aria-labelledby="expiry-alert-title">
+              <div className="expiry-alert-symbol"><Bell size={34}/></div>
+              <span className="expiry-alert-kicker">تنبيه انتهاء الوقت</span>
+              <h2 id="expiry-alert-title">الوقت خلص!</h2>
+              <p>مدة جهاز <strong>{expiredDevice.name}</strong> انتهت.</p>
+              <div className="expiry-alert-time">انتهى التايم — برجاء مراجعة العميل</div>
+              <div className="expiry-alert-actions">
+                <button type="button" className="expiry-alert-dismiss" onClick={()=>setDismissedExpiryAlerts(old=>({...old,[expiredDevice.id+"_"+expiredDevice.session_end_at]:true}))}>إغلاق التنبيه</button>
+                <button type="button" className="expiry-alert-finish" onClick={()=>{setDismissedExpiryAlerts(old=>({...old,[expiredDevice.id+"_"+expiredDevice.session_end_at]:true}));finishDeviceSession(expiredDevice);}}>مراجعة الحساب وإنهاء التايم</button>
+              </div>
+            </section>
+          </div>;
+        })()}
         {durationModalDeviceId && activeSessions[durationModalDeviceId] && <div className="invoice-overlay duration-overlay" role="presentation" onClick={()=>setDurationModalDeviceId(null)}>
           <section className="duration-modal" role="dialog" aria-modal="true" aria-labelledby="duration-modal-title" onClick={e=>e.stopPropagation()}>
             <div className="invoice-modal-head">
