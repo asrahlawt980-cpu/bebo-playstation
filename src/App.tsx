@@ -2511,7 +2511,17 @@ export default function App() {
           }]:[];
         });
         if(rows.length!==drafts.length) throw new Error("فيه صنف لم يعد متاحًا في المنيو.");
-        await queueDesktopOfflineBatch(rows.map(row=>({table:"session_orders",operation:"insert" as const,payload:row})));
+        const changes=await Promise.all(rows.map(async row=>({
+          table:"session_orders" as const,operation:"insert" as const,payload:row,
+          additionalSnapshots:await buildFridgeMovementSnapshots({
+            matchBy:"menu_item_id",matchId:row.menu_item_id,movementType:"room_sale",
+            quantity:Number(row.quantity),sourceTable:"session_orders",sourceId:row.id,
+            createdBy:actorId,createdAt:row.created_at
+          })
+        })));
+        await queueDesktopOfflineBatch(changes);
+        const movementRows=changes.flatMap(change=>change.additionalSnapshots||[]);
+        if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows.map(x=>x.payload)].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
         setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),...rows]}));
         setDrinkDrafts(old=>({...old,[deviceId]:[]}));
         setDrinkReviewOpen(false);
@@ -2541,7 +2551,17 @@ export default function App() {
       if(isDesktopConnectivityError(error)){
         setDesktopCloudUnavailable(true);
         try{
-          await queueDesktopOfflineBatch(rows.map(row=>({table:"session_orders",operation:"insert" as const,payload:row})));
+          const changes=await Promise.all(rows.map(async row=>({
+            table:"session_orders" as const,operation:"insert" as const,payload:row,
+            additionalSnapshots:await buildFridgeMovementSnapshots({
+              matchBy:"menu_item_id",matchId:row.menu_item_id,movementType:"room_sale",
+              quantity:Number(row.quantity),sourceTable:"session_orders",sourceId:row.id,
+              createdBy:row.created_by,createdAt:row.created_at
+            })
+          })));
+          await queueDesktopOfflineBatch(changes);
+          const movementRows=changes.flatMap(change=>change.additionalSnapshots||[]);
+          if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows.map(x=>x.payload)].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
           setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),...rows]}));
           setDrinkDrafts(old=>({...old,[deviceId]:[]}));
           setDrinkReviewOpen(false);setDrinkModalDeviceId(null);setDeviceError("");
@@ -2556,8 +2576,18 @@ export default function App() {
     }
     setDesktopCloudUnavailable(false);
     setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),...(data||[])]}));
-    try{await upsertLocalCacheRows("session_orders",data||[]);}
-    catch(cacheError){console.warn("BeBo session order cache failed",cacheError);}
+    try{
+      const movementRows=(await Promise.all((data||[]).map((row:any)=>buildFridgeMovementSnapshots({
+        matchBy:"menu_item_id",matchId:row.menu_item_id,movementType:"room_sale",
+        quantity:Number(row.quantity),sourceTable:"session_orders",sourceId:row.id,
+        createdBy:row.created_by,createdAt:row.created_at
+      })))).flat().map(x=>x.payload);
+      await Promise.all([
+        upsertLocalCacheRows("session_orders",data||[]),
+        ...(movementRows.length?[upsertLocalCacheRows("fridge_stock_movements",movementRows)]:[])
+      ]);
+      if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
+    }catch(cacheError){console.warn("BeBo session order cache failed",cacheError);}
     setDrinkDrafts(old=>({...old,[deviceId]:[]}));
     setDrinkReviewOpen(false);
     setDrinkModalDeviceId(null);
