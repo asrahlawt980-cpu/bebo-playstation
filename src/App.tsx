@@ -55,6 +55,11 @@ export default function App() {
   const [drinkAccountReviewOpen, setDrinkAccountReviewOpen] = useState(false);
   const [drinkAccountError, setDrinkAccountError] = useState("");
   const [drinkAccountSaving, setDrinkAccountSaving] = useState(false);
+  const [manualAdditionTarget, setManualAdditionTarget] = useState<{kind:"device";id:string}|{kind:"account";type:"mohamed"|"external"}|null>(null);
+  const [manualAdditionName, setManualAdditionName] = useState("");
+  const [manualAdditionPrice, setManualAdditionPrice] = useState("");
+  const [manualAdditionQuantity, setManualAdditionQuantity] = useState(1);
+  const [manualAdditionSaving, setManualAdditionSaving] = useState(false);
   const [menuPrices, setMenuPrices] = useState<Record<string,string>>({});
   const [newDrinkName, setNewDrinkName] = useState("");
   const [newDrinkPrice, setNewDrinkPrice] = useState("");
@@ -1046,6 +1051,43 @@ export default function App() {
     setAddingDrink(false);
   }
 
+
+  async function saveManualAddition() {
+    if(!manualAdditionTarget || manualAdditionSaving) return;
+    const name=manualAdditionName.trim();
+    const price=Number(manualAdditionPrice);
+    if(!name || manualAdditionPrice.trim()==="" || !Number.isFinite(price) || price<0 || manualAdditionQuantity<1) {
+      setDeviceError("اكتب اسم الإضافة وسعر صحيح وحدد الكمية."); return;
+    }
+    setManualAdditionSaving(true); setDeviceError(""); setDrinkAccountError("");
+    try {
+      const {data:userData}=await supabase.auth.getUser();
+      if(manualAdditionTarget.kind==="device") {
+        const session=activeSessions[manualAdditionTarget.id];
+        if(!session) throw new Error("session_missing");
+        const {data,error}=await supabase.from("session_orders").insert({
+          session_id:session.id,menu_item_id:null,item_name_ar:name,
+          unit_price:price,quantity:manualAdditionQuantity,created_by:userData.user?.id
+        }).select("*").single();
+        if(error) throw error;
+        setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),data]}));
+      } else {
+        const type=manualAdditionTarget.type;
+        const account=await ensureDrinkAccount(type);
+        const {data,error}=await supabase.from("drink_account_orders").insert({
+          account_id:account.id,item_name:name,quantity:manualAdditionQuantity,
+          unit_price:price,note:null,created_by:userData.user?.id
+        }).select("*").single();
+        if(error) throw error;
+        setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),data]}));
+      }
+      setManualAdditionTarget(null); setManualAdditionName(""); setManualAdditionPrice(""); setManualAdditionQuantity(1);
+    } catch {
+      const message="تعذر حفظ الإضافة. راجع الاتصال وحاول مرة أخرى.";
+      if(manualAdditionTarget.kind==="device") setDeviceError(message); else setDrinkAccountError(message);
+    } finally { setManualAdditionSaving(false); }
+  }
+
   async function finishDeviceSession(device:any) {
     const session=activeSessions[device.id];
     if(!session){setDeviceError("سجل الجلسة غير موجود. حدّث الصفحة وحاول مرة أخرى.");return;}
@@ -1265,6 +1307,7 @@ export default function App() {
               {activeSessions[device.id] && <div className="session-start"><button type="button" className="duration-open-button" onClick={()=>{setDurationChoice(Number(activeSessions[device.id].planned_duration_minutes||60));setDurationModalDeviceId(device.id);}}>◷ تحويل المدة / تعديلها</button><button type="button" className={`start-session pause-resume-button ${activeSessions[device.id].paused_at?"is-paused":"is-running"}`} onClick={()=>activeSessions[device.id].paused_at?resumeDeviceSession(device):pauseDeviceSession(device)}>{activeSessions[device.id].paused_at?"▶ استكمال التايم":"⏸ إيقاف مؤقت"}</button></div>}
               {activeSessions[device.id] && <div className="room-orders"><b>طلبات الروم</b>{(sessionOrders[activeSessions[device.id].id]||[]).map((order:any)=><div className="room-order" key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong>{isOwner && <button type="button" onClick={()=>removeDrink(activeSessions[device.id].id,order.id)}>×</button>}</div>)}
               <div className="drink-add"><button type="button" onClick={()=>{setDrinkDrafts(old=>({...old,[device.id]:[]}));setDrinkReviewOpen(false);setDrinkModalDeviceId(device.id);}}>＋ إضافة مشروب للروم</button></div>
+              <div className="drink-add manual-add-area"><button type="button" onClick={()=>{setManualAdditionTarget({kind:"device",id:device.id});setManualAdditionName("");setManualAdditionPrice("");setManualAdditionQuantity(1);}}>＋ إضافة بند يدوي</button></div>
               <div className="room-total"><span>إجمالي الطلبات</span><b>{(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0).toFixed(2)} ج</b></div>
               <div className="room-total"><span>الإجمالي الحالي شامل اللعب</span><b>{((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,getElapsedSessionMs(activeSessions[device.id],clockNow)/3600000)+(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0)).toFixed(2)} ج</b></div></div>}
               <button className="finish-session" onClick={()=>finishDeviceSession(device)}>مراجعة الحساب وإنهاء التايم</button></div> : device.status==="available" ? <div className="session-start"><label>نوع الجلسة</label><select value={sessionMode[device.id]||"open"} onChange={e=>setSessionMode(old=>({...old,[device.id]:e.target.value as "open"|"timed"}))}><option value="open">مفتوحة لحد ما أقفلها</option><option value="timed">بوقت محدد</option></select>{sessionMode[device.id]==="timed" && <><label>المدة بالدقائق</label><input type="number" min="1" max="1440" value={sessionMinutes[device.id]||"60"} onChange={e=>setSessionMinutes(old=>({...old,[device.id]:e.target.value}))}/></>}<button className="start-session" onClick={()=>startDeviceSession(device)}>▶ تشغيل التايم</button></div> : <div className="session-start"><label>حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="maintenance">صيانة</option></select></div>}
@@ -1280,6 +1323,9 @@ export default function App() {
               return <section className="device-card drink-account-card" key={type}>
                 <div className="device-card-head"><div className="device-icon drink-account-icon"><ShoppingCart/></div><span className={`device-status ${account?"available":"maintenance"}`}>{account?"الحساب مفتوح":"جاهز للبدء"}</span></div><h3 className="drink-account-title">{title}</h3><p className="drink-account-subtitle">{subtitle}</p>
                 <div className="drink-account-add-area">
+                  <button type="button" className="drink-account-add-button manual-account-add-button" onClick={()=>{setManualAdditionTarget({kind:"account",type});setManualAdditionName("");setManualAdditionPrice("");setManualAdditionQuantity(1);}}>
+                    <span>＋</span> إضافة بند يدوي
+                  </button>
                   <button type="button" className="drink-account-add-button" disabled={drinkAccountSaving||menuItems.length===0} onClick={()=>{setDrinkAccountDrafts(old=>({...old,[type]:[]}));setDrinkAccountReviewOpen(false);setDrinkAccountModalType(type);}}>
                     <span>＋</span> إضافة مشروبات
                   </button>
@@ -1685,6 +1731,20 @@ export default function App() {
                 <button type="button" disabled={drinkAccountSaving||(drinkAccountDrafts[drinkAccountModalType]||[]).length===0} onClick={()=>saveDrinkAccountDraft(drinkAccountModalType)}>{drinkAccountSaving?"جاري الإضافة...":"تأكيد وإضافة للحساب"}</button>
               </div>
             </>}
+          </section>
+        </div>}
+
+        {manualAdditionTarget && <div className="invoice-overlay" role="presentation" onClick={()=>{if(!manualAdditionSaving)setManualAdditionTarget(null);}}>
+          <section className="manual-addition-modal" role="dialog" aria-modal="true" aria-labelledby="manual-addition-title" onClick={e=>e.stopPropagation()}>
+            <div className="invoice-modal-head">
+              <div><span>BeBo PlayStation</span><h2 id="manual-addition-title">إضافة بند يدوي</h2></div>
+              <button type="button" aria-label="إغلاق" disabled={manualAdditionSaving} onClick={()=>setManualAdditionTarget(null)}>×</button>
+            </div>
+            <label>اسم الإضافة<input autoFocus value={manualAdditionName} onChange={e=>setManualAdditionName(e.target.value)} placeholder="اكتب اسم الإضافة"/></label>
+            <label>السعر<input type="number" min="0" step="0.01" value={manualAdditionPrice} onChange={e=>setManualAdditionPrice(e.target.value)} placeholder="0.00"/></label>
+            <div className="manual-add-quantity"><span>الكمية</span><div><button type="button" disabled={manualAdditionQuantity<=1} onClick={()=>setManualAdditionQuantity(q=>Math.max(1,q-1))}>−</button><strong>{manualAdditionQuantity}</strong><button type="button" onClick={()=>setManualAdditionQuantity(q=>q+1)}>＋</button></div></div>
+            <div className="manual-add-total"><span>الإجمالي</span><strong>{((Number(manualAdditionPrice)||0)*manualAdditionQuantity).toFixed(2)} جنيه</strong></div>
+            <div className="duration-actions"><button type="button" className="duration-cancel" disabled={manualAdditionSaving} onClick={()=>setManualAdditionTarget(null)}>إلغاء</button><button type="button" className="duration-confirm" disabled={manualAdditionSaving||!manualAdditionName.trim()||manualAdditionPrice.trim()===""||!Number.isFinite(Number(manualAdditionPrice))||Number(manualAdditionPrice)<0} onClick={saveManualAddition}>{manualAdditionSaving?"جاري الحفظ...":"إضافة"}</button></div>
           </section>
         </div>}
         {pendingInvoice && <div className="invoice-overlay" role="presentation" >
