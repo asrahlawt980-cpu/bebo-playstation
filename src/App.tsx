@@ -188,9 +188,11 @@ export default function App() {
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
 
   async function getDesktopActorUserId(): Promise<string | null> {
-    const { data } = await supabase.auth.getSession();
-    const authenticatedId = data.session?.user?.id;
-    if (authenticatedId) return authenticatedId;
+    try {
+      const { data } = await supabase.auth.getSession();
+      const authenticatedId = data.session?.user?.id;
+      if (authenticatedId) return authenticatedId;
+    } catch { /* Use the bounded, recently verified local identity lease below. */ }
     if (isDesktopNetworkOffline()) {
       const cachedId = localStorage.getItem("bebo_actor_user_id");
       const checkedAt = Number(localStorage.getItem("bebo_profile_checked_at") || 0);
@@ -418,6 +420,7 @@ export default function App() {
       setProfile(data.profile);
       localStorage.setItem("bebo_profile", JSON.stringify(data.profile));
       localStorage.setItem("bebo_profile_checked_at", String(Date.now()));
+      localStorage.setItem("bebo_actor_user_id", data.session.user.id);
       setSavedUsernames(current => {
         const next = [normalizedUsername, ...current.filter(value => value !== normalizedUsername)].slice(0, 12);
         try { localStorage.setItem("bebo_saved_usernames", JSON.stringify(next)); } catch { /* Keep login usable when storage is unavailable. */ }
