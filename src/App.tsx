@@ -36,6 +36,7 @@ export default function App() {
   const [devicePrices, setDevicePrices] = useState<Record<string,string>>({});
   const [sessionMode, setSessionMode] = useState<Record<string,"open"|"timed">>({});
   const [sessionMinutes, setSessionMinutes] = useState<Record<string,string>>({});
+  const [sessionConvertMinutes, setSessionConvertMinutes] = useState<Record<string,string>>({});
   const [clockNow, setClockNow] = useState(Date.now());
   const [menuItems, setMenuItems] = useState<{id:string;category_ar:string;name_ar:string;price:number;is_active:boolean}[]>([]);
   const [activeSessions, setActiveSessions] = useState<Record<string,any>>({});
@@ -763,7 +764,9 @@ export default function App() {
     const {data:userData} = await supabase.auth.getUser();
     const {data: session, error: sessionError} = await supabase.from("device_sessions").insert({
       device_id:device.id, device_name:device.name, hourly_rate:device.hourly_rate,
-      session_mode:mode, started_at:started, planned_end_at:ends, created_by:userData.user?.id
+      session_mode:mode, started_at:started, planned_end_at:ends,
+      planned_duration_minutes:mode==="timed"?minutes:null, paused_at:null, paused_duration_seconds:0,
+      created_by:userData.user?.id
     }).select("*").single();
     if(sessionError || !session) { setDeviceError("تعذر إنشاء سجل الجلسة. تأكد من تنفيذ تحديث قاعدة البيانات."); return; }
     const {data,error} = await supabase.from("devices").update({status:"busy",session_started_at:started,session_mode:mode,session_end_at:ends}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
@@ -775,6 +778,67 @@ export default function App() {
       setActiveSessions(old=>({...old,[device.id]:session}));
       setSessionOrders(old=>({...old,[session.id]:[]}));
     }
+  }
+
+  function getElapsedSessionMs(session:any, at=clockNow) {
+    if (!session?.started_at) return 0;
+    const endAt=session.paused_at?Math.min(at,new Date(session.paused_at).getTime()):at;
+    return Math.max(0,endAt-new Date(session.started_at).getTime()-Number(session.paused_duration_seconds||0)*1000);
+  }
+
+  async function pauseDeviceSession(device:any) {
+    const session=activeSessions[device.id];
+    if(!session || session.paused_at) return;
+    const pausedAt=new Date().toISOString();
+    setDeviceError("");
+    const {data,error}=await supabase.from("device_sessions").update({paused_at:pausedAt}).eq("id",session.id).is("paused_at",null).select("*").single();
+    if(error || !data){setDeviceError("تعذر إيقاف التايم مؤقتًا. راجع تحديث قاعدة البيانات.");return;}
+    const {data:updatedDevice,error:deviceErrorResult}=await supabase.from("devices").update({session_end_at:null}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
+    if(deviceErrorResult){setDeviceError("تم حفظ الإيقاف، لكن تعذر تحديث حالة العداد على الجهاز.");}
+    else setDevices(old=>old.map(d=>d.id===device.id?updatedDevice:d));
+    setActiveSessions(old=>({...old,[device.id]:data}));
+  }
+
+  async function resumeDeviceSession(device:any) {
+    const session=activeSessions[device.id];
+    if(!session?.paused_at) return;
+    const now=Date.now();
+    const pausedSeconds=Number(session.paused_duration_seconds||0)+Math.max(0,Math.floor((now-new Date(session.paused_at).getTime())/1000));
+    const plannedEnd=session.session_mode==="timed" && session.planned_duration_minutes
+      ? new Date(new Date(session.started_at).getTime()+Number(session.planned_duration_minutes)*60000+pausedSeconds*1000).toISOString()
+      : null;
+    setDeviceError("");
+    const {data,error}=await supabase.from("device_sessions").update({
+      paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd
+    }).eq("id",session.id).select("*").single();
+    if(error || !data){setDeviceError("تعذر استكمال التايم.");return;}
+    const {data:updatedDevice,error:deviceErrorResult}=await supabase.from("devices").update({session_end_at:plannedEnd}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
+    if(deviceErrorResult){setDeviceError("تم استكمال الجلسة لكن تعذر تحديث وقت الانتهاء على الجهاز.");}
+    else setDevices(old=>old.map(d=>d.id===device.id?updatedDevice:d));
+    setActiveSessions(old=>({...old,[device.id]:data}));
+  }
+
+  async function convertSessionToTimed(device:any) {
+    const session=activeSessions[device.id];
+    const minutes=Number(sessionConvertMinutes[device.id]||60);
+    if(!session || !Number.isInteger(minutes) || minutes<1 || minutes>1440){
+      setDeviceError("حدد مدة صحيحة من دقيقة إلى 24 ساعة.");return;
+    }
+    const pausedNow=session.paused_at?Math.max(0,Math.floor((Date.now()-new Date(session.paused_at).getTime())/1000)):0;
+    const totalPaused=Number(session.paused_duration_seconds||0)+pausedNow;
+    const plannedEnd=new Date(new Date(session.started_at).getTime()+minutes*60000+totalPaused*1000).toISOString();
+    setDeviceError("");
+    const {data,error}=await supabase.from("device_sessions").update({
+      session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd
+    }).eq("id",session.id).select("*").single();
+    if(error || !data){setDeviceError("تعذر تحويل الجلسة إلى وقت محدد. راجع تحديث قاعدة البيانات.");return;}
+    const {data:updatedDevice,error:deviceErrorResult}=await supabase.from("devices").update({
+      session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd
+    }).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
+    if(deviceErrorResult){setDeviceError("تم تعديل الجلسة لكن تعذر تحديث وقت الجهاز.");return;}
+    setDevices(old=>old.map(d=>d.id===device.id?updatedDevice:d));
+    setActiveSessions(old=>({...old,[device.id]:data}));
+    setDeviceError("");
   }
 
   async function addDrink(deviceId:string) {
@@ -836,7 +900,7 @@ export default function App() {
     if(!session){setDeviceError("سجل الجلسة غير موجود. حدّث الصفحة وحاول مرة أخرى.");return;}
     if(pendingInvoice?.sessionId===session.id) return;
     const endedAt=new Date();
-    const elapsedMs=Math.max(0,endedAt.getTime()-new Date(session.started_at).getTime());
+    const elapsedMs=getElapsedSessionMs(session,endedAt.getTime());
     const playCharge=Math.round((Number(session.hourly_rate)*Math.max(1,elapsedMs/3600000))*100)/100;
     const orders=sessionOrders[session.id]||[];
     const drinksCharge=Math.round(orders.reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0)*100)/100;
@@ -898,7 +962,7 @@ export default function App() {
 
   useEffect(() => {
     devices.forEach((d:any)=>{
-      if(d.status==="busy" && d.session_mode==="timed" && d.session_end_at && clockNow>=new Date(d.session_end_at).getTime()) {
+      if(d.status==="busy" && d.session_mode==="timed" && d.session_end_at && !activeSessions[d.id]?.paused_at && clockNow>=new Date(d.session_end_at).getTime()) {
         const key="bebo_alarm_"+d.id+"_"+d.session_end_at;
         if(localStorage.getItem(key)!=="1") { playAlarm(d.id); localStorage.setItem(key,"1"); }
       }
@@ -1046,11 +1110,12 @@ export default function App() {
             <div className="device-card-head"><div className="device-icon"><Monitor/></div><span className={device.status==="available"?"device-status available":device.status==="maintenance"?"device-status maintenance":"device-status busy"}>{device.status==="available"?"متاح":device.status==="maintenance"?"صيانة":"مشغول"}</span></div>
             <h3>{device.name}</h3><p>سعر الساعة</p>
             <div className="device-price-edit"><input type="text" inputMode="decimal" value={devicePrices[device.id]??String(device.hourly_rate)} onChange={e=>setDevicePrices(old=>({...old,[device.id]:e.target.value}))}/><b>جنيه</b><button disabled={savingDevice===device.id} onClick={()=>saveDevice(device.id)}>{savingDevice===device.id?"حفظ...":"حفظ السعر"}</button></div>
-            {device.status==="busy" && device.session_started_at ? <div className="session-live"><strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {formatElapsed(device.session_started_at,pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow)}</span><span>حساب اللعب الحالي: {((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,((pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow)-new Date(device.session_started_at).getTime())/3600000)).toFixed(2)} جنيه</span>{device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatRemaining(device.session_end_at)}</span>}
+            {device.status==="busy" && device.session_started_at ? <div className="session-live"><strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {(()=>{const session=activeSessions[device.id];const at=pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow;const elapsed=session?getElapsedSessionMs(session,at):Math.max(0,at-new Date(device.session_started_at).getTime());const seconds=Math.floor(elapsed/1000);return [Math.floor(seconds/3600),Math.floor((seconds%3600)/60),seconds%60].map(n=>String(n).padStart(2,"0")).join(":");})()}</span><span>حساب اللعب الحالي: {((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,getElapsedSessionMs(activeSessions[device.id],pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow)/3600000)).toFixed(2)} جنيه</span>{activeSessions[device.id]?.paused_at ? <span className="time-left">التايم متوقف مؤقتًا — التكلفة متوقفة</span> : device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatRemaining(device.session_end_at)}</span>}
+              {activeSessions[device.id] && <div className="session-start"><div className="session-convert-row"><label>تحويل إلى وقت محدد / تعديل المدة (بالدقائق)<input type="number" min="1" max="1440" value={sessionConvertMinutes[device.id]??String(activeSessions[device.id].planned_duration_minutes||60)} onChange={e=>setSessionConvertMinutes(old=>({...old,[device.id]:e.target.value}))}/></label><button type="button" onClick={()=>convertSessionToTimed(device)}>تطبيق المدة</button></div><button type="button" className="start-session" onClick={()=>activeSessions[device.id].paused_at?resumeDeviceSession(device):pauseDeviceSession(device)}>{activeSessions[device.id].paused_at?"▶ استكمال التايم":"⏸ إيقاف مؤقت"}</button></div>}
               {activeSessions[device.id] && <div className="room-orders"><b>طلبات الروم</b>{(sessionOrders[activeSessions[device.id].id]||[]).map((order:any)=><div className="room-order" key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong>{isOwner && <button type="button" onClick={()=>removeDrink(activeSessions[device.id].id,order.id)}>×</button>}</div>)}
               <div className="drink-add"><button type="button" onClick={()=>{setSelectedDrinks(old=>({...old,[device.id]:""}));setDrinkQuantity("1");setDrinkModalDeviceId(device.id);}}>＋ إضافة مشروب للروم</button></div>
               <div className="room-total"><span>إجمالي الطلبات</span><b>{(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0).toFixed(2)} ج</b></div>
-              <div className="room-total"><span>الإجمالي الحالي شامل اللعب</span><b>{(device.hourly_rate*Math.max(1,(clockNow-new Date(device.session_started_at).getTime())/3600000)+(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0)).toFixed(2)} ج</b></div></div>}
+              <div className="room-total"><span>الإجمالي الحالي شامل اللعب</span><b>{((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,getElapsedSessionMs(activeSessions[device.id],clockNow)/3600000)+(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0)).toFixed(2)} ج</b></div></div>}
               <button className="finish-session" onClick={()=>finishDeviceSession(device)}>مراجعة الحساب وإنهاء التايم</button></div> : device.status==="available" ? <div className="session-start"><label>نوع الجلسة</label><select value={sessionMode[device.id]||"open"} onChange={e=>setSessionMode(old=>({...old,[device.id]:e.target.value as "open"|"timed"}))}><option value="open">مفتوحة لحد ما أقفلها</option><option value="timed">بوقت محدد</option></select>{sessionMode[device.id]==="timed" && <><label>المدة بالدقائق</label><input type="number" min="1" max="1440" value={sessionMinutes[device.id]||"60"} onChange={e=>setSessionMinutes(old=>({...old,[device.id]:e.target.value}))}/></>}<button className="start-session" onClick={()=>startDeviceSession(device)}>▶ تشغيل التايم</button></div> : <div className="session-start"><label>حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="maintenance">صيانة</option></select></div>}
           </article>)}</div>}
         </div>:activeSection==="منيو بيبو"?<div className="devices-section">
