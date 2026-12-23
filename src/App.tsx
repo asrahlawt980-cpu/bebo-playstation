@@ -328,6 +328,7 @@ export default function App() {
         if (!session) {
           localStorage.removeItem("bebo_profile");
           localStorage.removeItem("bebo_profile_checked_at");
+          localStorage.removeItem("bebo_actor_user_id");
           setProfile(null);
           return;
         }
@@ -349,7 +350,6 @@ export default function App() {
           setProfile(safeProfile);
           localStorage.setItem("bebo_profile", JSON.stringify(safeProfile));
           localStorage.setItem("bebo_profile_checked_at", String(Date.now()));
-      localStorage.setItem("bebo_actor_user_id", data.session.user.id);
           localStorage.setItem("bebo_actor_user_id", session.user.id);
         }
       } catch {
@@ -377,6 +377,7 @@ export default function App() {
         if (alive) {
           localStorage.removeItem("bebo_profile");
           localStorage.removeItem("bebo_profile_checked_at");
+          localStorage.removeItem("bebo_actor_user_id");
           setProfile(null);
           setError("تعذر التحقق من صلاحيات الحساب. اتصل بالإنترنت ثم سجّل الدخول مرة أخرى.");
         }
