@@ -886,10 +886,31 @@ export default function App() {
         salesResult.error ? "المبيعات: " + salesResult.error.message : "",
         expensesResult.error ? "المصروفات: " + expensesResult.error.message : ""
       ].filter(Boolean);
-      if (failures.length) setCashReportError("تعذر تحميل التقرير بالكامل. " + failures.join(" | "));
-      setCashReportSessions(sessionsResult.data || []);
-      setCashReportSales(salesResult.data || []);
-      setCashReportExpenses(expensesResult.data || []);
+      if (failures.length && isTauriDesktop()) {
+        try {
+          const [allSessions,allSales,allExpenses] = await Promise.all([
+            readLocalTableSnapshot<any>("device_sessions_archive"),
+            readLocalTableSnapshot<any>("sales"),
+            readLocalTableSnapshot<any>("expenses")
+          ]);
+          const inRange = (value:any) => {
+            const time = new Date(value || 0).getTime();
+            return Number.isFinite(time) && time >= new Date(range.start).getTime() && time < new Date(range.end).getTime();
+          };
+          setCashReportSessions(allSessions.filter((row:any)=>row.ended_at && inRange(row.ended_at)));
+          setCashReportSales(allSales.filter((row:any)=>inRange(row.created_at)));
+          setCashReportExpenses(allExpenses.filter((row:any)=>inRange(row.created_at)));
+          setCashReportError("الاتصال بالسحابة غير متاح. التقرير يعرض البيانات المحفوظة محليًا فقط.");
+        } catch {
+          setCashReportError("تعذر تحميل تقرير الخزنة أو قراءة النسخة المحلية.");
+          setCashReportSessions([]);setCashReportSales([]);setCashReportExpenses([]);
+        }
+      } else {
+        if (failures.length) setCashReportError("تعذر تحميل التقرير بالكامل. " + failures.join(" | "));
+        setCashReportSessions(sessionsResult.data || []);
+        setCashReportSales(salesResult.data || []);
+        setCashReportExpenses(expensesResult.data || []);
+      }
       setCashReportLoading(false);
     }
     loadCashReport();
@@ -905,7 +926,7 @@ export default function App() {
       const period = fridgeMonth + "-01";
       const [itemsResult, stocktakeResult, menuResult, productsResult] = await Promise.all([
         supabase.from("fridge_inventory_items").select("*").eq("is_active",true).order("name"),
-        supabase.from("fridge_stocktakes").select("id").eq("period_month",period).maybeSingle(),
+        supabase.from("fridge_stocktakes").select("*").eq("period_month",period).maybeSingle(),
         supabase.from("bebo_menu").select("id,category_ar,name_ar,price,is_active").eq("is_active",true).order("category_ar").order("name_ar"),
         supabase.from("products").select("id,name,category,price,is_active").eq("is_active",true).eq("category","cold").order("name")
       ]);
@@ -926,7 +947,31 @@ export default function App() {
       if (stocktakeResult.error) failedChecks.push({ name: "الجرد الفعلي", error: stocktakeResult.error });
       if (menuResult.error) failedChecks.push({ name: "منيو الرومات", error: menuResult.error });
       if (productsResult.error) failedChecks.push({ name: "منتجات المبيعات", error: productsResult.error });
-      if (failedChecks.length) {
+      if (failedChecks.length && isTauriDesktop()) {
+        try {
+          const [cachedItems,cachedMovements,cachedStocktakes,cachedDetails,cachedMenu,cachedProducts] = await Promise.all([
+            readLocalTableSnapshot<any>("fridge_inventory_items"),
+            readLocalTableSnapshot<any>("fridge_stock_movements"),
+            readLocalTableSnapshot<any>("fridge_stocktakes"),
+            readLocalTableSnapshot<any>("fridge_stocktake_items"),
+            readLocalTableSnapshot<any>("bebo_menu"),
+            readLocalTableSnapshot<any>("products")
+          ]);
+          const stocktake = cachedStocktakes.find((x:any)=>x.period_month===period) || null;
+          const details = stocktake ? cachedDetails.filter((x:any)=>x.stocktake_id===stocktake.id) : [];
+          const inventory = cachedItems.filter((x:any)=>x.is_active!==false);
+          setFridgeItems(inventory);
+          setFridgeMovements(cachedMovements.filter((x:any)=>x.period_month===period));
+          setFridgeStocktakeItems(details);
+          setFridgeActualCounts(Object.fromEntries(details.map((x:any)=>[x.item_id,String(x.actual_quantity)])));
+          setFridgeMenuItems(cachedMenu.filter((x:any)=>x.is_active!==false));
+          setFridgeProducts(cachedProducts.filter((x:any)=>x.is_active!==false && x.category==="cold"));
+          setFridgeError("الاتصال بالسحابة غير متاح. تم عرض آخر بيانات الجرد المحفوظة محليًا.");
+        } catch {
+          setFridgeError("تعذر تحميل بيانات الجرد أو قراءة النسخة المحلية.");
+          setFridgeItems([]);setFridgeMovements([]);setFridgeStocktakeItems([]);
+        }
+      } else if (failedChecks.length) {
         const details = failedChecks.map(({ name, error }) => name + ": " + error.message + (error.code ? " (كود: " + error.code + ")" : "")).join(" | ");
         setFridgeError("تعذر تحميل بيانات الجرد: " + details);
         setFridgeItems([]); setFridgeMovements([]); setFridgeStocktakeItems([]);
@@ -948,6 +993,18 @@ export default function App() {
           setFridgeProducts(productsResult.data || []);
           const inventoryItems = itemsResult.data || [];
           if (!fridgeMovementItemId && inventoryItems.length) setFridgeMovementItemId(inventoryItems[0].id);
+          if (isTauriDesktop()) {
+            try {
+              await Promise.all([
+                saveLocalTableSnapshot("fridge_inventory_items",inventoryItems),
+                saveLocalTableSnapshot("fridge_stock_movements",movementsResult.data || []),
+                saveLocalTableSnapshot("fridge_stocktakes",stocktakeResult.data ? [stocktakeResult.data] : []),
+                saveLocalTableSnapshot("fridge_stocktake_items",details),
+                saveLocalTableSnapshot("bebo_menu",menuResult.data || []),
+                saveLocalTableSnapshot("products",productsResult.data || [])
+              ]);
+            } catch (cacheError) { console.warn("BeBo fridge cache failed",cacheError); }
+          }
         }
       }
       setFridgeLoading(false);
