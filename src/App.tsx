@@ -2355,6 +2355,7 @@ export default function App() {
       session_mode: mode, session_end_at: plannedEnd
     };
 
+    const deviceHasPendingCreate=await hasPendingLocalChange("devices",device.id);
     const applyLocal = async () => {
       await queueDesktopOfflineChange("device_sessions","insert",session,[{
         table:"devices",operation:"update",payload:updatedDevice
@@ -2364,7 +2365,7 @@ export default function App() {
       setSessionOrders(old=>({...old,[sessionId]:[]}));
     };
 
-    if (isDesktopNetworkOffline()) {
+    if (isDesktopNetworkOffline() || deviceHasPendingCreate) {
       try { await applyLocal(); }
       catch (offlineError) {
         setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر بدء الجلسة محليًا.");
@@ -2433,6 +2434,9 @@ export default function App() {
       id:session.id,device_id:device.id,...sessionPatch,
       __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
     };
+    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
+    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
+    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
         {table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}
@@ -2441,7 +2445,7 @@ export default function App() {
       setDevices(old=>old.map(d=>d.id===device.id?{...d,...devicePatch}:d));
     };
     setDeviceError("");
-    if(isDesktopNetworkOffline()){
+    if(isDesktopNetworkOffline()||sessionHasPendingCreate){
       try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر إيقاف التايم محليًا.");}
       return;
     }
@@ -2489,7 +2493,7 @@ export default function App() {
       setDevices(old=>old.map(d=>d.id===device.id?{...d,...devicePatch}:d));
     };
     setDeviceError("");
-    if(isDesktopNetworkOffline()){
+    if(isDesktopNetworkOffline()||sessionHasPendingCreate){
       try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر استكمال التايم محليًا.");}
       return;
     }
@@ -2538,7 +2542,7 @@ export default function App() {
       setDevices(old=>old.map(d=>d.id===device.id?{...d,...devicePatch}:d));
     };
     setDeviceError("");
-    if(isDesktopNetworkOffline()){
+    if(isDesktopNetworkOffline()||sessionHasPendingCreate){
       try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر تحويل الجلسة محليًا.");}
       return;
     }
