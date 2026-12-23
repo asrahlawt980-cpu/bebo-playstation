@@ -584,6 +584,9 @@ export type DesktopSyncSummary = {
 export async function syncPendingLocalChanges(
   client: {
     rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: any; error: any }>;
+    auth?: {
+      refreshSession: () => Promise<{ data: { session?: unknown } | null; error: any }>;
+    };
   },
   actorUserId: string,
   limit = 25
@@ -652,8 +655,21 @@ export async function syncPendingLocalChanges(
 
     let syncError: any = null;
     try {
-      const response = await client.rpc(rpcName, rpcArgs);
+      let response = await client.rpc(rpcName, rpcArgs);
       syncError = response.error;
+      const authExpired = syncError && (
+        syncError.code === "PGRST303" ||
+        syncError.code === "PGRST301" ||
+        syncError.status === 401 ||
+        String(syncError.message || "").toLowerCase().includes("jwt expired")
+      );
+      if (authExpired && client.auth?.refreshSession) {
+        const refreshed = await client.auth.refreshSession();
+        if (!refreshed.error && refreshed.data?.session) {
+          response = await client.rpc(rpcName, rpcArgs);
+          syncError = response.error;
+        }
+      }
     } catch (error) {
       syncError = error;
     }
