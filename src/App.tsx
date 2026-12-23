@@ -295,12 +295,15 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     async function restoreLogin() {
+      let restoredSession: any = null;
       try {
         const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        restoredSession = session;
         if (!alive) return;
         if (sessionError) throw sessionError;
         if (!session) {
           localStorage.removeItem("bebo_profile");
+          localStorage.removeItem("bebo_profile_checked_at");
           setProfile(null);
           return;
         }
@@ -310,6 +313,7 @@ export default function App() {
         if (!data || data.is_active !== true) {
           await supabase.auth.signOut();
           localStorage.removeItem("bebo_profile");
+          localStorage.removeItem("bebo_profile_checked_at");
           if (alive) {
             setProfile(null);
             setError(data ? "الحساب موقوف. تواصل مع الإدارة لتفعيله." : "الحساب غير موجود. سجّل الدخول مرة أخرى.");
@@ -320,12 +324,33 @@ export default function App() {
           const safeProfile = { full_name: data.full_name, role: data.role };
           setProfile(safeProfile);
           localStorage.setItem("bebo_profile", JSON.stringify(safeProfile));
+          localStorage.setItem("bebo_profile_checked_at", String(Date.now()));
         }
       } catch {
+        const cachedProfile = (() => {
+          try { return JSON.parse(localStorage.getItem("bebo_profile") || "null"); }
+          catch { return null; }
+        })();
+        const checkedAt = Number(localStorage.getItem("bebo_profile_checked_at") || 0);
+        const sessionStillValid = Number(restoredSession?.expires_at || 0) > Math.floor(Date.now()/1000);
+        const recentlyVerified = checkedAt > 0 && Date.now()-checkedAt <= 12*60*60*1000;
+        const canUseOfflineProfile = isTauriDesktop() &&
+          typeof navigator !== "undefined" && navigator.onLine === false &&
+          sessionStillValid && recentlyVerified &&
+          cachedProfile && typeof cachedProfile.full_name === "string" &&
+          ["owner","admin","employee"].includes(cachedProfile.role);
+
+        if (alive && canUseOfflineProfile) {
+          setProfile({full_name:cachedProfile.full_name,role:cachedProfile.role});
+          setError("");
+          setNotice("تم فتح التطبيق بآخر صلاحيات تم التحقق منها. ستتم مزامنة العمليات عند عودة الإنترنت.");
+          return;
+        }
         if (alive) {
           localStorage.removeItem("bebo_profile");
+          localStorage.removeItem("bebo_profile_checked_at");
           setProfile(null);
-          setError("تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.");
+          setError("تعذر التحقق من صلاحيات الحساب. اتصل بالإنترنت ثم سجّل الدخول مرة أخرى.");
         }
       }
     }
@@ -363,6 +388,7 @@ export default function App() {
       if (sessionError) throw sessionError;
       setProfile(data.profile);
       localStorage.setItem("bebo_profile", JSON.stringify(data.profile));
+      localStorage.setItem("bebo_profile_checked_at", String(Date.now()));
       setSavedUsernames(current => {
         const next = [normalizedUsername, ...current.filter(value => value !== normalizedUsername)].slice(0, 12);
         try { localStorage.setItem("bebo_saved_usernames", JSON.stringify(next)); } catch { /* Keep login usable when storage is unavailable. */ }
@@ -1960,6 +1986,7 @@ export default function App() {
   async function logout() {
     await supabase.auth.signOut();
     localStorage.removeItem("bebo_profile");
+    localStorage.removeItem("bebo_profile_checked_at");
     localStorage.removeItem("bebo_active_section");
     setProfile(null);
     setUsername("");
