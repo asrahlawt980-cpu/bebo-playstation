@@ -462,3 +462,29 @@ footer {
 .drink-menu-footer>button:disabled{opacity:.55;cursor:not-allowed}
 .drink-add button{width:100%;padding:10px 12px;font-size:12px}
 @media(max-width:600px){.drink-menu-modal{padding:15px}.drink-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.drink-menu-footer{align-items:stretch;flex-direction:column}.drink-menu-footer label{width:100%}.drink-menu-footer>button{width:100%}}
+
+
+/* Clean preset duration picker for active rooms */
+.duration-open-button{width:100%;margin-top:8px;padding:11px 13px;border:1px solid #2878aa;border-radius:10px;background:linear-gradient(135deg,#123b5c,#10283e);color:#c9eaff;font:inherit;font-size:12px;font-weight:850;cursor:pointer;transition:.18s ease}
+.duration-open-button:hover{border-color:#62bdff;background:#16466b;transform:translateY(-1px)}
+.duration-modal{width:min(100%,520px);max-height:92vh;overflow:auto;padding:22px;background:#101b2b;border:1px solid #31506f;border-radius:20px;box-shadow:0 24px 90px #000b;color:#edf5ff}
+.duration-modal .invoice-modal-head p{margin:6px 0 0;color:#8ea6bf;font-size:11px}
+.duration-device-chip{margin:16px 0;padding:10px 14px;border:1px solid #244c6c;border-radius:10px;background:#0b2943;color:#91d1ff;text-align:center;font-size:15px;font-weight:900}
+.duration-progress{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px}
+.duration-progress>div{display:grid;gap:6px;padding:12px;background:#0a1421;border:1px solid #26384d;border-radius:11px}
+.duration-progress span,.duration-remaining>span{font-size:10px;color:#8ea4bb}
+.duration-progress strong{font-size:16px;color:#e5f3ff}
+.duration-choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.duration-choice{display:grid;place-items:center;gap:4px;min-height:76px;padding:10px 6px;border:1px solid #2a4059;border-radius:12px;background:#0b1522;color:#e8f3ff;font:inherit;cursor:pointer;transition:.16s ease}
+.duration-choice strong{font-size:21px;line-height:1.1}
+.duration-choice span{font-size:10px;color:#91a6bd}
+.duration-choice:hover,.duration-choice.selected{border-color:#43a8e8;background:#123451;box-shadow:0 0 0 2px #43a8e822}
+.duration-choice.selected strong{color:#8fd3ff}
+.duration-remaining{display:grid;gap:5px;margin-top:14px;padding:13px;border:1px solid #285a48;border-radius:12px;background:#10271f}
+.duration-remaining strong{font-size:17px;color:#8ce1b5}
+.duration-remaining small{font-size:10px;color:#8eae9d;line-height:1.6}
+.duration-actions{display:grid;grid-template-columns:1fr 1.5fr;gap:10px;margin-top:16px}
+.duration-actions button{padding:12px;border-radius:10px;font:inherit;font-size:12px;font-weight:850;cursor:pointer}
+.duration-cancel{border:1px solid #465a72;background:#1b293b;color:#e0eaf5}
+.duration-confirm{border:1px solid #287fb4;background:#0d3b5f;color:#d5edff}
+@media(max-width:480px){.duration-modal{padding:15px}.duration-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.duration-progress strong{font-size:13px}}
