@@ -1427,16 +1427,31 @@ export default function App() {
       setFridgeSaving(false);
       return;
     }
-    const {data:userData}=await supabase.auth.getUser();
-    const {data,error}=await supabase.from("fridge_stock_movements").insert({
-      item_id:fridgeMovementItemId, movement_type:"addition", quantity,
-      period_month:fridgeMonth+"-01", created_by:userData.user?.id
-    }).select("*").single();
-    if (error) {
-      setFridgeError("تعذر تسجيل الكمية. حاول مرة تانية.");
-    } else {
+    const actorId=await getDesktopActorUserId();
+    const row={
+      id:newLocalUUID(),item_id:fridgeMovementItemId,movement_type:"addition",quantity,
+      period_month:fridgeMonth+"-01",source_table:null,source_id:null,notes:null,
+      created_by:actorId,created_at:new Date().toISOString()
+    };
+    const {data,error}=await supabase.from("fridge_stock_movements").insert(row).select("*").single();
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        try{
+          if(!actorId)throw new Error("جلسة الدخول غير متاحة.");
+          await queueDesktopOfflineChange("fridge_stock_movements","insert",row);
+          setFridgeMovements(old=>[...old,row].sort((a,b)=>a.created_at.localeCompare(b.created_at)));
+          setFridgeMovementQuantity("1");
+        }catch(queueError){
+          setFridgeError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ الحركة محليًا.");
+        }
+      }else setFridgeError("تعذر تسجيل الكمية. حاول مرة تانية.");
+    }else{
+      setDesktopCloudUnavailable(false);
       setFridgeMovements(old=>[...old,data].sort((a,b)=>a.created_at.localeCompare(b.created_at)));
       setFridgeMovementQuantity("1");
+      try{await upsertLocalCacheRows("fridge_stock_movements",[data]);}
+      catch(cacheError){console.warn("BeBo fridge movement cache failed",cacheError);}
     }
     setFridgeSaving(false);
   }
