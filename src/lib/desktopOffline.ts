@@ -34,11 +34,13 @@ const OFFLINE_TABLES = new Set([
 let databasePromise: Promise<LocalDb> | null = null;
 let initializationPromise: Promise<void> | null = null;
 
+declare const __BEBO_DESKTOP__: boolean;
+
 export function isTauriDesktop(): boolean {
   if (typeof window === "undefined") return false;
-  // Production desktop bundles are built with Vite's "desktop" mode.
+  // Production desktop bundles receive this constant from Vite desktop mode.
   // The runtime marker remains as a fallback for tauri dev mode.
-  return import.meta.env.MODE === "desktop" ||
+  return (typeof __BEBO_DESKTOP__ !== "undefined" && __BEBO_DESKTOP__) ||
     Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
 }
 
