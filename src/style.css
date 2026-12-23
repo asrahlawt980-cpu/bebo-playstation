@@ -638,3 +638,25 @@ footer {
 
 .saved-username-wrap select{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:#dce9f8;font:inherit;font-size:13px;cursor:pointer}
 .saved-username-wrap select option{background:#101b2b;color:#edf5ff}
+
+
+/* Drink account close review */
+.drink-account-closing-modal{width:min(100%,560px);max-height:92vh;overflow:auto}
+.drink-account-review-stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0}
+.drink-account-review-stats>div{display:grid;gap:5px;padding:12px 14px;border:1px solid #263e56;border-radius:11px;background:#0a1421}
+.drink-account-review-stats small{color:#8fa8c2;font-size:10px}
+.drink-account-review-stats strong{color:#e8f5ff;font-size:20px;font-variant-numeric:tabular-nums}
+.drink-account-review-list{padding:13px 14px;border:1px solid #263e56;border-radius:12px;background:#0a1421}
+.drink-account-review-list h3{margin:0 0 8px;color:#9ed8ff;font-size:12px}
+.drink-account-review-empty{margin:0;padding:14px 0;text-align:center;color:#91a6bd;font-size:12px}
+.drink-account-review-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #203247}
+.drink-account-review-row:last-child{border-bottom:0}
+.drink-account-review-row>div{display:grid;gap:4px;min-width:0}
+.drink-account-review-row strong{color:#e8f2ff;font-size:12px}
+.drink-account-review-row small{color:#8ea4bc;font-size:10px}
+.drink-account-review-row>b{color:#a8e5c4;font-size:12px;white-space:nowrap}
+.drink-account-review-total{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;padding:16px;border:1px solid #2c7459;border-radius:12px;background:linear-gradient(120deg,#102f27,#10251f);color:#b8d9ca;font-size:12px}
+.drink-account-review-total strong{color:#8ce1b5;font-size:22px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.drink-account-review-note{margin:11px 2px 0;color:#92a8c0;font-size:10px;line-height:1.8}
+.drink-account-closing-modal .invoice-action-buttons{margin-top:15px}
+@media(max-width:520px){.drink-account-closing-modal{padding:16px}.drink-account-review-row{align-items:flex-start}.drink-account-review-total{align-items:flex-start;flex-direction:column}.drink-account-review-total strong{font-size:20px}}
