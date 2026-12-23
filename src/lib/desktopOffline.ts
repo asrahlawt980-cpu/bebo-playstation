@@ -36,7 +36,10 @@ let initializationPromise: Promise<void> | null = null;
 
 export function isTauriDesktop(): boolean {
   if (typeof window === "undefined") return false;
-  return Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+  // Production desktop bundles are built with Vite's "desktop" mode.
+  // The runtime marker remains as a fallback for tauri dev mode.
+  return import.meta.env.MODE === "desktop" ||
+    Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
 }
 
 function makeId(): string {
