@@ -300,6 +300,19 @@ export default function App() {
       }
       running = true;
       try {
+        // navigator.onLine only means the local network adapter is connected.
+        // Probe Supabase itself so a restored connection clears offline mode
+        // even when no queued records are waiting to synchronize.
+        const connectivity = await supabase.from("devices").select("id").limit(1);
+        if (connectivity.error && isDesktopConnectivityError(connectivity.error)) {
+          if (alive) {
+            setDesktopCloudUnavailable(true);
+            setDesktopSyncError("الاتصال بالسحابة غير متاح حاليًا.");
+          }
+          await refreshPendingCount();
+          return;
+        }
+        if (!connectivity.error && alive) setDesktopCloudUnavailable(false);
         const { data } = await supabase.auth.getSession();
         const actorId = data.session?.user?.id;
         if (!actorId) {
@@ -1464,15 +1477,8 @@ export default function App() {
             }
             completed++;
             setDesktopCloudUnavailable(false);
-          }
-          if(completed===changes.length){
-            try{
-              await Promise.all([
-                upsertLocalCacheRows("bebo_menu",[menuItem]),
-                upsertLocalCacheRows("fridge_inventory_items",[inventoryItem]),
-                ...(openingMovement?[upsertLocalCacheRows("fridge_stock_movements",[openingMovement])]:[])
-              ]);
-            }catch(cacheError){console.warn("BeBo fridge item cache failed",cacheError);}
+            try{await upsertLocalCacheRows(change.table,[change.payload]);}
+            catch(cacheError){console.warn("BeBo fridge item cache failed",cacheError);}
           }
         }
       }else{
@@ -3043,7 +3049,7 @@ export default function App() {
         <div className="sidebar-bottom"><div className="user-mini"><div className="avatar">{profile.full_name.slice(0,1)}</div><div><b>{profile.full_name}</b><small>{profile.role==="owner"?"المالك":profile.role==="admin"?"الأدمن":"الموظف"}</small></div></div><button className="logout-button" onClick={logout}><LogOut size={17}/> تسجيل الخروج</button></div>
       </aside>
       <section className="dashboard-main">
-        <header className="topbar"><button className="mobile-menu" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div><h1>{activeSection}</h1><p>أهلاً بيك يا {profile.full_name}، نورت BeBo PlayStation</p></div><div className="topbar-actions"><button type="button" className="theme-toggle-button" onClick={()=>setColorTheme(current=>current==="midnight"?"classic":"midnight")} title="تبديل ألوان النظام"><Palette size={17}/><span>{colorTheme==="midnight"?"الألوان الأصلية":"ألوان الصورة"}</span></button>{isDesktopApp && <span className={`desktop-storage-indicator ${desktopStorageStatus}`} title="قاعدة محلية على جهاز الكمبيوتر — لا تعني أن المزامنة دون إنترنت أصبحت مفعلة بعد">{desktopStorageStatus==="ready"?"التخزين المحلي جاهز":desktopStorageStatus==="loading"?"تهيئة التخزين المحلي...":"تعذر تهيئة التخزين المحلي"}</span>}{isDesktopApp && desktopSyncPending>0 && <span className={`desktop-sync-indicator ${desktopSyncError?"error":"pending"}`} title={desktopSyncError || "عمليات محفوظة محليًا وتنتظر المزامنة"}>{desktopSyncError?"مزامنة معلقة بسبب خطأ":`عمليات معلقة: ${desktopSyncPending}`}</span>}<span className="live-indicator">النظام يعمل</span><Bell size={19}/></div></header>
+        <header className="topbar"><button className="mobile-menu" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div><h1>{activeSection}</h1><p>أهلاً بيك يا {profile.full_name}، نورت BeBo PlayStation</p></div><div className="topbar-actions"><button type="button" className="theme-toggle-button" onClick={()=>setColorTheme(current=>current==="midnight"?"classic":"midnight")} title="تبديل ألوان النظام"><Palette size={17}/><span>{colorTheme==="midnight"?"الألوان الأصلية":"ألوان الصورة"}</span></button>{isDesktopApp && <span className={`desktop-storage-indicator ${desktopStorageStatus}`} title="التخزين المحلي على جهاز الكاشير">{desktopStorageStatus==="ready"?"التخزين المحلي جاهز":desktopStorageStatus==="loading"?"تهيئة التخزين المحلي...":"تعذر تهيئة التخزين المحلي"}</span>}{isDesktopApp && isDesktopNetworkOffline() && <span className="desktop-network-indicator">غير متصل — العمل محليًا</span>}{isDesktopApp && desktopSyncPending>0 && <span className={`desktop-sync-indicator ${desktopSyncError?"error":"pending"}`} title={desktopSyncError || "عمليات محفوظة محليًا وتنتظر المزامنة"}>{desktopSyncError?"مزامنة معلقة بسبب خطأ":`عمليات معلقة: ${desktopSyncPending}`}</span>}<span className="live-indicator">النظام يعمل</span><Bell size={19}/></div></header>
         {activeSection==="الرئيسية"?<>
           <div className="dashboard-welcome"><div><span>لوحة التحكم</span><h2>كل شغلك في مكان واحد 🎮</h2><p>تابع الأجهزة والجلسات والمبيعات وإدارة المكان بسهولة.</p></div><Gamepad2 className="welcome-gamepad" size={72}/></div>
           <div className="section-heading"><div><h2>نظرة عامة</h2><p>ملخص أقسام النظام</p></div></div>
