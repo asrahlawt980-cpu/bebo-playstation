@@ -49,10 +49,7 @@ export default function App() {
   const [drinkSaving, setDrinkSaving] = useState(false);
   const [drinkAccounts, setDrinkAccounts] = useState<Record<string,any|null>>({mohamed:null,external:null});
   const [drinkAccountOrders, setDrinkAccountOrders] = useState<Record<string,any[]>>({mohamed:[],external:[]});
-  const [drinkAccountName, setDrinkAccountName] = useState("");
-  const [drinkAccountQuantity, setDrinkAccountQuantity] = useState("1");
-  const [drinkAccountPrice, setDrinkAccountPrice] = useState("");
-  const [drinkAccountNote, setDrinkAccountNote] = useState("");
+  const [drinkAccountForms, setDrinkAccountForms] = useState<Record<string,{name:string;quantity:string;price:string;note:string}>>({mohamed:{name:"",quantity:"1",price:"",note:""},external:{name:"",quantity:"1",price:"",note:""}});
   const [drinkAccountError, setDrinkAccountError] = useState("");
   const [drinkAccountSaving, setDrinkAccountSaving] = useState(false);
   const [menuPrices, setMenuPrices] = useState<Record<string,string>>({});
@@ -581,10 +578,11 @@ export default function App() {
 
   async function addDrinkAccountOrder(type:"mohamed"|"external",e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const name=drinkAccountName.trim();
-    const quantity=Number(drinkAccountQuantity);
-    const price=Number(drinkAccountPrice);
-    if(!name||!Number.isInteger(quantity)||quantity<1||drinkAccountPrice.trim()===""||!Number.isFinite(price)||price<0){
+    const form=drinkAccountForms[type];
+    const name=form.name.trim();
+    const quantity=Number(form.quantity);
+    const price=Number(form.price);
+    if(!name||!Number.isInteger(quantity)||quantity<1||form.price.trim()===""||!Number.isFinite(price)||price<0){
       setDrinkAccountError("اكتب اسم الطلب والكمية والسعر بشكل صحيح.");return;
     }
     setDrinkAccountSaving(true);setDrinkAccountError("");
@@ -593,11 +591,11 @@ export default function App() {
       const {data:userData}=await supabase.auth.getUser();
       const {data,error}=await supabase.from("drink_account_orders").insert({
         account_id:account.id,item_name:name,quantity,unit_price:price,
-        note:drinkAccountNote.trim()||null,created_by:userData.user?.id
+        note:form.note.trim()||null,created_by:userData.user?.id
       }).select("*").single();
       if(error) throw error;
       setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),data]}));
-      setDrinkAccountName("");setDrinkAccountQuantity("1");setDrinkAccountPrice("");setDrinkAccountNote("");
+      setDrinkAccountForms(old=>({...old,[type]:{name:"",quantity:"1",price:"",note:""}}));
     } catch {
       setDrinkAccountError("تعذر إضافة الطلب. تأكد من أن الحساب مفتوح وحاول مرة أخرى.");
     }
@@ -1235,7 +1233,7 @@ export default function App() {
           </div>
           <div className="section-heading"><div><h2>الوصول السريع</h2><p>اختار القسم اللي عايز تشتغل عليه</p></div></div>
           <div className="quick-grid">{sections.slice(1).map(item=>{const Icon=item.icon;return <button className="quick-card" key={item.name} onClick={()=>setActiveSection(item.name)}><Icon size={23}/><b>{item.name}</b><small>فتح القسم ←</small></button>;})}</div>
-        :activeSection==="المشروبات"?<div className="devices-section sales-section">
+        </>:activeSection==="المشروبات"?<div className="devices-section sales-section">
           <div className="devices-intro"><div><h2>حسابات المشروبات المستقلة</h2><p>طلبات متراكمة بالترتيب، من غير تايم، والسعر والملاحظات حسب ما تكتب.</p></div><span>حسابات منفصلة عن الرومات</span></div>
           {drinkAccountError&&<div className="device-error" role="alert">{drinkAccountError}</div>}
           <div className="quick-grid drink-account-grid">
@@ -1246,10 +1244,10 @@ export default function App() {
               return <section className="sales-entry-panel" key={type}>
                 <div className="sales-panel-title"><div><h3>{title}</h3><span>{subtitle}</span></div><strong>{account?"مفتوح":"غير مفتوح"}</strong></div>
                 <form className="sales-form-grid" onSubmit={e=>addDrinkAccountOrder(type,e)}>
-                  <label>اسم المشروب أو الطلب<input required value={drinkAccountName} onChange={e=>setDrinkAccountName(e.target.value)} placeholder="مثال: شاي / 2 شاي"/></label>
-                  <label>الكمية<input type="number" min="1" step="1" required value={drinkAccountQuantity} onChange={e=>setDrinkAccountQuantity(e.target.value)}/></label>
-                  <label>السعر الإجمالي للوحدة (جنيه)<input type="number" min="0" step="0.01" required value={drinkAccountPrice} onChange={e=>setDrinkAccountPrice(e.target.value)} placeholder="اكتب السعر"/></label>
-                  <label className="sales-notes-field">ملاحظة / اسم العميل / التايم<input value={drinkAccountNote} onChange={e=>setDrinkAccountNote(e.target.value)} placeholder="اختياري — مثال: المغسلة / تايم أحمد"/></label>
+                  <label>اسم المشروب أو الطلب<input required value={drinkAccountForms[type].name} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],name:e.target.value}}))} placeholder="مثال: شاي / 2 شاي"/></label>
+                  <label>الكمية<input type="number" min="1" step="1" required value={drinkAccountForms[type].quantity} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],quantity:e.target.value}}))}/></label>
+                  <label>السعر الإجمالي للوحدة (جنيه)<input type="number" min="0" step="0.01" required value={drinkAccountForms[type].price} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],price:e.target.value}}))} placeholder="اكتب السعر"/></label>
+                  <label className="sales-notes-field">ملاحظة / اسم العميل / التايم<input value={drinkAccountForms[type].note} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],note:e.target.value}}))} placeholder="اختياري — مثال: المغسلة / تايم أحمد"/></label>
                   <div className="sales-form-footer"><span>الإضافة تظهر في آخر القائمة حسب وقت تسجيلها.</span><button type="submit" disabled={drinkAccountSaving}>{drinkAccountSaving?"جاري الحفظ...":"إضافة الطلب"}</button></div>
                 </form>
                 <div className="sales-history-panel"><div className="sales-panel-title"><h3>الطلبات بالترتيب</h3><strong>{orders.length} طلب</strong></div>
