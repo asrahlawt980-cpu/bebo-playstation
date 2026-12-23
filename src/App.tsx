@@ -2020,9 +2020,15 @@ export default function App() {
           quantity,unit_price:amount,payment_method:salePaymentMethod,
           notes:saleNotes.trim()||null,created_by:actorId,created_at:new Date().toISOString()
         };
+        const movementSnapshots=manual?[]:await buildFridgeMovementSnapshots({
+          matchBy:"product_id",matchId:product.id,movementType:"sale",quantity,
+          sourceTable:"sales",sourceId:row.id,createdBy:actorId,createdAt:row.created_at
+        });
+        const movementRows=movementSnapshots.map(change=>change.payload);
         const saveLocally=async()=>{
-          await queueDesktopOfflineChange("sales","insert",row,[],operationId);
+          await queueDesktopOfflineChange("sales","insert",row,movementSnapshots,operationId);
           setSales(old=>[row,...old]);
+          if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
         };
         if(isDesktopNetworkOffline()){
           await saveLocally();
@@ -2043,8 +2049,13 @@ export default function App() {
             setDesktopCloudUnavailable(false);
             const saved=data?.result||data;
             setSales(old=>[saved,...old]);
-            try{await upsertLocalCacheRows("sales",[saved]);}
-            catch(cacheError){console.warn("BeBo online sale cache failed",cacheError);}
+            try{
+              await Promise.all([
+                upsertLocalCacheRows("sales",[saved]),
+                ...(movementRows.length?[upsertLocalCacheRows("fridge_stock_movements",movementRows)]:[])
+              ]);
+              if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
+            }catch(cacheError){console.warn("BeBo online sale cache failed",cacheError);}
           }
         }
         setSaleManualName("");setSaleManualAmount("");setSaleQuantity("1");
