@@ -2993,7 +2993,7 @@ export default function App() {
       setPendingInvoice(null);
     };
 
-    if(isDesktopNetworkOffline()||sessionHasPendingCreate){
+    if(isDesktopNetworkOffline()||sessionHasPendingCreate||sessionHasPendingOrders){
       try{await applyLocal();setDeviceError("");}
       catch(error){setDeviceError(error instanceof Error?error.message:"تعذر حفظ الفاتورة محليًا.");}
       setInvoiceSaving(false);
