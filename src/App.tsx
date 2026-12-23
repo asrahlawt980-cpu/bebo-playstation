@@ -144,17 +144,21 @@ export default function App() {
           return;
         }
         const { data, error: profileError } = await supabase.from("profiles")
-          .select("full_name,role").eq("id", session.user.id).maybeSingle();
+          .select("full_name,role,is_active").eq("id", session.user.id).maybeSingle();
         if (profileError) throw profileError;
-        if (!data) {
+        if (!data || data.is_active !== true) {
           await supabase.auth.signOut();
           localStorage.removeItem("bebo_profile");
-          if (alive) setProfile(null);
+          if (alive) {
+            setProfile(null);
+            setError(data ? "الحساب موقوف. تواصل مع الإدارة لتفعيله." : "الحساب غير موجود. سجّل الدخول مرة أخرى.");
+          }
           return;
         }
         if (alive) {
-          setProfile(data);
-          localStorage.setItem("bebo_profile", JSON.stringify(data));
+          const safeProfile = { full_name: data.full_name, role: data.role };
+          setProfile(safeProfile);
+          localStorage.setItem("bebo_profile", JSON.stringify(safeProfile));
         }
       } catch {
         if (alive) {
