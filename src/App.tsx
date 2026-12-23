@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot } from "./lib/desktopOffline";
+import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -181,9 +181,39 @@ export default function App() {
   const [backupError, setBackupError] = useState("");
   const [backupNotice, setBackupNotice] = useState("");
   const [desktopStorageStatus, setDesktopStorageStatus] = useState<"browser"|"loading"|"ready"|"error">("browser");
+  const [desktopSyncPending, setDesktopSyncPending] = useState(0);
+  const [desktopSyncError, setDesktopSyncError] = useState("");
   const isDesktopApp = desktopStorageStatus !== "browser";
   const isOwner = profile?.role === "owner";
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
+
+  async function getDesktopActorUserId(): Promise<string | null> {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.user?.id || null;
+  }
+
+  function isDesktopNetworkOffline(): boolean {
+    return isTauriDesktop() && desktopStorageStatus === "ready" &&
+      typeof navigator !== "undefined" && navigator.onLine === false;
+  }
+
+  async function queueDesktopOfflineChange(
+    table: string,
+    operation: "insert"|"update"|"delete"|"upsert",
+    payload: Record<string, unknown>,
+    additionalSnapshots: Array<{table:string;operation:"insert"|"update"|"delete"|"upsert";payload:Record<string,unknown>}> = []
+  ) {
+    if (!isTauriDesktop() || desktopStorageStatus !== "ready") {
+      throw new Error("التخزين المحلي غير جاهز.");
+    }
+    const actorUserId = await getDesktopActorUserId();
+    if (!actorUserId) throw new Error("جلسة الدخول غير متاحة محليًا. اتصل بالإنترنت وسجّل الدخول مرة أخرى.");
+    return await queueLocalChangeWithSnapshot({
+      table, operation, payload, actorUserId,
+      idempotencyKey: newLocalUUID(),
+      additionalSnapshots
+    });
+  }
 
   function ensureDeviceOnlineForWrite(): boolean {
     if (!deviceOfflineReadOnly) return true;
@@ -212,6 +242,55 @@ export default function App() {
       .catch(() => { if (alive) setDesktopStorageStatus("error"); });
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => {
+    if (!isTauriDesktop() || desktopStorageStatus !== "ready") return;
+    let alive = true;
+    let running = false;
+
+    const refreshPendingCount = async () => {
+      try {
+        const total = await countPendingLocalChanges();
+        if (alive) setDesktopSyncPending(total);
+      } catch { /* Keep local storage status separate from sync status. */ }
+    };
+
+    const synchronize = async () => {
+      if (running || !navigator.onLine) {
+        await refreshPendingCount();
+        return;
+      }
+      running = true;
+      try {
+        const { data } = await supabase.auth.getSession();
+        const actorId = data.session?.user?.id;
+        if (!actorId) {
+          await refreshPendingCount();
+          return;
+        }
+        const summary = await syncPendingLocalChanges(supabase as any, actorId, 25);
+        if (alive) {
+          setDesktopSyncPending(summary.pending);
+          setDesktopSyncError(summary.lastError || "");
+        }
+      } catch (syncError) {
+        if (alive) setDesktopSyncError(syncError instanceof Error ? syncError.message : "تعذر تشغيل المزامنة.");
+        await refreshPendingCount();
+      } finally {
+        running = false;
+      }
+    };
+
+    refreshPendingCount();
+    synchronize();
+    const timer = window.setInterval(synchronize, 7000);
+    window.addEventListener("online", synchronize);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener("online", synchronize);
+    };
+  }, [desktopStorageStatus, profile]);
 
   useEffect(() => {
     let alive = true;
@@ -1724,7 +1803,7 @@ export default function App() {
         <div className="sidebar-bottom"><div className="user-mini"><div className="avatar">{profile.full_name.slice(0,1)}</div><div><b>{profile.full_name}</b><small>{profile.role==="owner"?"المالك":profile.role==="admin"?"الأدمن":"الموظف"}</small></div></div><button className="logout-button" onClick={logout}><LogOut size={17}/> تسجيل الخروج</button></div>
       </aside>
       <section className="dashboard-main">
-        <header className="topbar"><button className="mobile-menu" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div><h1>{activeSection}</h1><p>أهلاً بيك يا {profile.full_name}، نورت BeBo PlayStation</p></div><div className="topbar-actions"><button type="button" className="theme-toggle-button" onClick={()=>setColorTheme(current=>current==="midnight"?"classic":"midnight")} title="تبديل ألوان النظام"><Palette size={17}/><span>{colorTheme==="midnight"?"الألوان الأصلية":"ألوان الصورة"}</span></button>{isDesktopApp && <span className={`desktop-storage-indicator ${desktopStorageStatus}`} title="قاعدة محلية على جهاز الكمبيوتر — لا تعني أن المزامنة دون إنترنت أصبحت مفعلة بعد">{desktopStorageStatus==="ready"?"التخزين المحلي جاهز":desktopStorageStatus==="loading"?"تهيئة التخزين المحلي...":"تعذر تهيئة التخزين المحلي"}</span>}<span className="live-indicator">النظام يعمل</span><Bell size={19}/></div></header>
+        <header className="topbar"><button className="mobile-menu" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div><h1>{activeSection}</h1><p>أهلاً بيك يا {profile.full_name}، نورت BeBo PlayStation</p></div><div className="topbar-actions"><button type="button" className="theme-toggle-button" onClick={()=>setColorTheme(current=>current==="midnight"?"classic":"midnight")} title="تبديل ألوان النظام"><Palette size={17}/><span>{colorTheme==="midnight"?"الألوان الأصلية":"ألوان الصورة"}</span></button>{isDesktopApp && <span className={`desktop-storage-indicator ${desktopStorageStatus}`} title="قاعدة محلية على جهاز الكمبيوتر — لا تعني أن المزامنة دون إنترنت أصبحت مفعلة بعد">{desktopStorageStatus==="ready"?"التخزين المحلي جاهز":desktopStorageStatus==="loading"?"تهيئة التخزين المحلي...":"تعذر تهيئة التخزين المحلي"}</span>}{isDesktopApp && desktopSyncPending>0 && <span className={`desktop-sync-indicator ${desktopSyncError?"error":"pending"}`} title={desktopSyncError || "عمليات محفوظة محليًا وتنتظر المزامنة"}>{desktopSyncError?"مزامنة معلقة بسبب خطأ":`عمليات معلقة: ${desktopSyncPending}`}</span>}<span className="live-indicator">النظام يعمل</span><Bell size={19}/></div></header>
         {activeSection==="الرئيسية"?<>
           <div className="dashboard-welcome"><div><span>لوحة التحكم</span><h2>كل شغلك في مكان واحد 🎮</h2><p>تابع الأجهزة والجلسات والمبيعات وإدارة المكان بسهولة.</p></div><Gamepad2 className="welcome-gamepad" size={72}/></div>
           <div className="section-heading"><div><h2>نظرة عامة</h2><p>ملخص أقسام النظام</p></div></div>
