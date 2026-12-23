@@ -1297,7 +1297,7 @@ export default function App() {
           <div className="section-heading"><div><h2>الوصول السريع</h2><p>اختار القسم اللي عايز تشتغل عليه</p></div></div>
           <div className="quick-grid">{sections.slice(1).map(item=>{const Icon=item.icon;return <button className="quick-card" key={item.name} onClick={()=>setActiveSection(item.name)}><Icon size={23}/><b>{item.name}</b><small>فتح القسم ←</small></button>;})}</div>
         </>:activeSection==="الأجهزة"?<div className="devices-section">
-          <div className="devices-intro"><div><h2>إدارة الأجهزة</h2><p>7 أجهزة مسجلة — السعر الافتراضي 80 جنيه للساعة، ويمكنك تعديل سعر كل جهاز.</p></div><span>{devices.length} / 7 أجهزة</span></div>
+          <div className="devices-intro"><div><h2>إدارة الأجهزة</h2><p>الأجهزة المسجلة — السعر الافتراضي 80 جنيه للساعة، ويمكنك تعديل سعر كل جهاز.</p></div><span>عدد الأجهزة: {devices.length}</span></div>
           {deviceError && <div className="device-error" role="alert">{deviceError}</div>}
           {deviceLoading?<div className="devices-loading">جاري تحميل الأجهزة...</div>:<div className="devices-grid">{devices.map(device=><article className={`device-card ${activeSessions[device.id]?.paused_at?"device-card-paused":""}`} key={device.id}>
             <div className="device-card-head"><div className="device-icon"><Monitor/></div><span className={device.status==="available"?"device-status available":device.status==="maintenance"?"device-status maintenance":"device-status busy"}>{device.status==="available"?"متاح":device.status==="maintenance"?"صيانة":"مشغول"}</span></div>
