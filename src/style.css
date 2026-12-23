@@ -671,3 +671,11 @@ footer {
 .sales-month-filter input{min-width:145px;padding:8px 10px;border:1px solid #2d4965;border-radius:9px;background:#0b1725;color:#e8f2ff;font:inherit;color-scheme:dark}
 .sales-month-filter input:focus{outline:none;border-color:#398ac0;box-shadow:0 0 0 3px #398ac022}
 @media(max-width:640px){.sales-panel-title{flex-wrap:wrap;align-items:flex-start}.sales-month-filter{width:100%;justify-content:space-between}.sales-month-filter input{flex:1}}
+
+
+/* Device management header actions */
+.device-intro-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.device-intro-actions>span{white-space:nowrap}
+.device-intro-actions>button{padding:10px 15px;border:1px solid #287fb4;border-radius:10px;background:linear-gradient(135deg,#14517b,#103653);color:#e4f5ff;font:inherit;font-size:12px;font-weight:850;cursor:pointer;white-space:nowrap}
+.device-intro-actions>button:hover{filter:brightness(1.12);transform:translateY(-1px)}
+@media(max-width:560px){.device-intro-actions{width:100%;justify-content:space-between}.device-intro-actions>button{flex:1}}
