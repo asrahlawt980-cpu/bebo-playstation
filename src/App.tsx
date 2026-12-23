@@ -1352,21 +1352,42 @@ export default function App() {
         return item?[{id:newLocalUUID(),account_id:account.id,menu_item_id:item.id,item_name:item.name_ar,quantity:draft.quantity,unit_price:Number(item.price),note:null,created_by:actorId,created_at:new Date().toISOString()}]:[];
       });
       if(rows.length!==drafts.length)throw new Error("menu_item_unavailable");
+      const buildChanges=async(sourceRows:any[])=>Promise.all(sourceRows.map(async row=>({
+        table:"drink_account_orders" as const,operation:"insert" as const,payload:row,
+        additionalSnapshots:await buildFridgeMovementSnapshots({
+          matchBy:"menu_item_id",matchId:row.menu_item_id,movementType:"account_sale",
+          quantity:Number(row.quantity),sourceTable:"drink_account_orders",sourceId:row.id,
+          createdBy:row.created_by,createdAt:row.created_at
+        })
+      })));
       let savedRows = rows;
       if (isDesktopNetworkOffline()) {
-        await queueDesktopOfflineBatch(rows.map(row=>({table:"drink_account_orders",operation:"insert" as const,payload:row})));
+        const changes=await buildChanges(rows);
+        await queueDesktopOfflineBatch(changes);
+        const movements=changes.flatMap(change=>change.additionalSnapshots||[]).map(x=>x.payload);
+        if(movements.length)setFridgeMovements(old=>[...old,...movements].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
       } else {
         const {data,error}=await supabase.from("drink_account_orders").insert(rows).select("*");
         if(error){
           if(isDesktopConnectivityError(error)){
             setDesktopCloudUnavailable(true);
-            await queueDesktopOfflineBatch(rows.map(row=>({table:"drink_account_orders",operation:"insert" as const,payload:row})));
+            const changes=await buildChanges(rows);
+            await queueDesktopOfflineBatch(changes);
+            const movements=changes.flatMap(change=>change.additionalSnapshots||[]).map(x=>x.payload);
+            if(movements.length)setFridgeMovements(old=>[...old,...movements].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
           }else throw error;
         }else{
           setDesktopCloudUnavailable(false);
           savedRows=data||[];
-          try{await upsertLocalCacheRows("drink_account_orders",savedRows);}
-          catch(cacheError){console.warn("BeBo drink-account order cache failed",cacheError);}
+          try{
+            const changes=await buildChanges(savedRows);
+            const movements=changes.flatMap(change=>change.additionalSnapshots||[]).map(x=>x.payload);
+            await Promise.all([
+              upsertLocalCacheRows("drink_account_orders",savedRows),
+              ...(movements.length?[upsertLocalCacheRows("fridge_stock_movements",movements)]:[])
+            ]);
+            if(movements.length)setFridgeMovements(old=>[...old,...movements].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
+          }catch(cacheError){console.warn("BeBo drink-account order cache failed",cacheError);}
         }
       }
       setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),...savedRows]}));
