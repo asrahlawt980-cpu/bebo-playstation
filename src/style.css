@@ -577,3 +577,12 @@ footer {
 .drink-account-card .invoice-close-button{width:100%;margin-top:0}
 @media(max-width:850px){.drink-account-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.drink-account-form{grid-template-columns:1fr}.drink-account-form .sales-notes-field{grid-column:auto}.drink-account-form .sales-form-footer{flex-direction:column;align-items:stretch}.drink-account-form .sales-form-footer button{width:100%}}
+
+
+/* Independent drink account menu trigger */
+.drink-account-add-area{display:grid;gap:7px;margin:2px 0 4px}
+.drink-account-add-button{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;padding:11px 16px;border:1px solid #287db3;border-radius:11px;background:linear-gradient(135deg,#123d5d,#102943);color:#dff2ff;font:inherit;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 7px 18px #0003;transition:transform .15s,border-color .15s,background .15s}
+.drink-account-add-button span{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:#1d6595;color:#fff;font-size:19px;line-height:1}
+.drink-account-add-button:hover{transform:translateY(-1px);border-color:#55b7f3;background:linear-gradient(135deg,#174b70,#143653)}
+.drink-account-add-button:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.drink-account-add-area>small{color:#8fa5bd;font-size:10px;text-align:center}
