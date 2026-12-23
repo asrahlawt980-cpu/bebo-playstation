@@ -1891,66 +1891,92 @@ export default function App() {
     if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     if(!session || session.paused_at) return;
+    const actorId=await getDesktopActorUserId();
+    if(!actorId){setDeviceError("جلسة الدخول غير متاحة.");return;}
     const pausedAt=new Date().toISOString();
-    if (isDesktopNetworkOffline()) {
-      try {
-        const devicePatch = {session_end_at:null};
-        await queueDesktopOfflineChange("device_sessions","update",{
-          id:session.id,device_id:device.id,paused_at:pausedAt,
-          __bebo_sync_action:"update_device_session",
-          session_patch:{paused_at:pausedAt},device_patch:devicePatch
-        },[{table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}]);
-        setActiveSessions(old=>({...old,[device.id]:{...session,paused_at:pausedAt}}));
-        setDevices(old=>old.map(d=>d.id===device.id?{...d,session_end_at:null}:d));
-        setDeviceError("");
-      } catch (offlineError) {
-        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر إيقاف التايم محليًا.");
-      }
+    const operationId=newLocalUUID();
+    const sessionPatch={paused_at:pausedAt};
+    const devicePatch={session_end_at:null};
+    const queuedPayload={
+      id:session.id,device_id:device.id,...sessionPatch,
+      __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
+    };
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
+        {table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}
+      ],operationId);
+      setActiveSessions(old=>({...old,[device.id]:{...session,...sessionPatch}}));
+      setDevices(old=>old.map(d=>d.id===device.id?{...d,...devicePatch}:d));
+    };
+    setDeviceError("");
+    if(isDesktopNetworkOffline()){
+      try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر إيقاف التايم محليًا.");}
       return;
     }
-    setDeviceError("");
-    const {data,error}=await supabase.from("device_sessions").update({paused_at:pausedAt}).eq("id",session.id).is("paused_at",null).select("*").single();
-    if(error || !data){setDeviceError("تعذر إيقاف التايم مؤقتًا. راجع تحديث قاعدة البيانات.");return;}
-    const {data:updatedDevice,error:deviceErrorResult}=await supabase.from("devices").update({session_end_at:null}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(deviceErrorResult){setDeviceError("تم حفظ الإيقاف، لكن تعذر تحديث حالة العداد على الجهاز.");}
-    else setDevices(old=>old.map(d=>d.id===device.id?updatedDevice:d));
-    setActiveSessions(old=>({...old,[device.id]:data}));
+    const {data,error}=await supabase.rpc("update_device_session_offline",{
+      p_operation_id:operationId,p_session_id:session.id,p_device_id:device.id,
+      p_session_patch:sessionPatch,p_device_patch:devicePatch
+    });
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        try{await applyLocal();}catch(queueError){setDeviceError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ الإيقاف محليًا.");}
+      }else setDeviceError("تعذر إيقاف التايم مؤقتًا: "+(error.message||"راجع الصلاحيات."));
+      return;
+    }
+    setDesktopCloudUnavailable(false);
+    setActiveSessions(old=>({...old,[device.id]:data.session}));
+    setDevices(old=>old.map(d=>d.id===device.id?data.device:d));
+    try{await Promise.all([upsertLocalCacheRows("device_sessions",[data.session]),upsertLocalCacheRows("devices",[data.device])]);}
+    catch(cacheError){console.warn("BeBo pause cache failed",cacheError);}
   }
 
   async function resumeDeviceSession(device:any) {
     if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     if(!session?.paused_at) return;
+    const actorId=await getDesktopActorUserId();
+    if(!actorId){setDeviceError("جلسة الدخول غير متاحة.");return;}
     const now=Date.now();
     const pausedSeconds=Number(session.paused_duration_seconds||0)+Math.max(0,Math.floor((now-new Date(session.paused_at).getTime())/1000));
     const plannedEnd=session.session_mode==="timed" && session.planned_duration_minutes
       ? new Date(new Date(session.started_at).getTime()+Number(session.planned_duration_minutes)*60000+pausedSeconds*1000).toISOString()
       : null;
-    if (isDesktopNetworkOffline()) {
-      try {
-        const sessionPatch = {paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd};
-        const devicePatch = {session_end_at:plannedEnd};
-        await queueDesktopOfflineChange("device_sessions","update",{
-          id:session.id,device_id:device.id,...sessionPatch,
-          __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
-        },[{table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}]);
-        setActiveSessions(old=>({...old,[device.id]:{...session,...sessionPatch}}));
-        setDevices(old=>old.map(d=>d.id===device.id?{...d,session_end_at:plannedEnd}:d));
-        setDeviceError("");
-      } catch (offlineError) {
-        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر استكمال التايم محليًا.");
-      }
+    const operationId=newLocalUUID();
+    const sessionPatch={paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd};
+    const devicePatch={session_end_at:plannedEnd};
+    const queuedPayload={
+      id:session.id,device_id:device.id,...sessionPatch,
+      __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
+    };
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
+        {table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}
+      ],operationId);
+      setActiveSessions(old=>({...old,[device.id]:{...session,...sessionPatch}}));
+      setDevices(old=>old.map(d=>d.id===device.id?{...d,...devicePatch}:d));
+    };
+    setDeviceError("");
+    if(isDesktopNetworkOffline()){
+      try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر استكمال التايم محليًا.");}
       return;
     }
-    setDeviceError("");
-    const {data,error}=await supabase.from("device_sessions").update({
-      paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd
-    }).eq("id",session.id).select("*").single();
-    if(error || !data){setDeviceError("تعذر استكمال التايم.");return;}
-    const {data:updatedDevice,error:deviceErrorResult}=await supabase.from("devices").update({session_end_at:plannedEnd}).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(deviceErrorResult){setDeviceError("تم استكمال الجلسة لكن تعذر تحديث وقت الانتهاء على الجهاز.");}
-    else setDevices(old=>old.map(d=>d.id===device.id?updatedDevice:d));
-    setActiveSessions(old=>({...old,[device.id]:data}));
+    const {data,error}=await supabase.rpc("update_device_session_offline",{
+      p_operation_id:operationId,p_session_id:session.id,p_device_id:device.id,
+      p_session_patch:sessionPatch,p_device_patch:devicePatch
+    });
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        try{await applyLocal();}catch(queueError){setDeviceError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ الاستكمال محليًا.");}
+      }else setDeviceError("تعذر استكمال التايم: "+(error.message||"راجع الصلاحيات."));
+      return;
+    }
+    setDesktopCloudUnavailable(false);
+    setActiveSessions(old=>({...old,[device.id]:data.session}));
+    setDevices(old=>old.map(d=>d.id===device.id?data.device:d));
+    try{await Promise.all([upsertLocalCacheRows("device_sessions",[data.session]),upsertLocalCacheRows("devices",[data.device])]);}
+    catch(cacheError){console.warn("BeBo resume cache failed",cacheError);}
   }
 
   async function convertSessionToTimed(device:any, selectedMinutes?:number) {
@@ -1960,36 +1986,46 @@ export default function App() {
     if(!session || !Number.isInteger(minutes) || minutes<1 || minutes>1440){
       setDeviceError("حدد مدة صحيحة من دقيقة إلى 24 ساعة.");return;
     }
+    const actorId=await getDesktopActorUserId();
+    if(!actorId){setDeviceError("جلسة الدخول غير متاحة.");return;}
     const pausedNow=session.paused_at?Math.max(0,Math.floor((Date.now()-new Date(session.paused_at).getTime())/1000)):0;
     const totalPaused=Number(session.paused_duration_seconds||0)+pausedNow;
     const plannedEnd=new Date(new Date(session.started_at).getTime()+minutes*60000+totalPaused*1000).toISOString();
-    if (isDesktopNetworkOffline()) {
-      try {
-        const sessionPatch = {session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd};
-        const devicePatch = {session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd};
-        await queueDesktopOfflineChange("device_sessions","update",{
-          id:session.id,device_id:device.id,...sessionPatch,
-          __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
-        },[{table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}]);
-        setActiveSessions(old=>({...old,[device.id]:{...session,...sessionPatch}}));
-        setDevices(old=>old.map(d=>d.id===device.id?{...d,session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd}:d));
-        setDeviceError("");
-      } catch (offlineError) {
-        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر تحويل الجلسة محليًا.");
-      }
+    const operationId=newLocalUUID();
+    const sessionPatch={session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd};
+    const devicePatch={session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd};
+    const queuedPayload={
+      id:session.id,device_id:device.id,...sessionPatch,
+      __bebo_sync_action:"update_device_session",session_patch:sessionPatch,device_patch:devicePatch
+    };
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("device_sessions","update",queuedPayload,[
+        {table:"devices",operation:"update",payload:{id:device.id,...devicePatch}}
+      ],operationId);
+      setActiveSessions(old=>({...old,[device.id]:{...session,...sessionPatch}}));
+      setDevices(old=>old.map(d=>d.id===device.id?{...d,...devicePatch}:d));
+    };
+    setDeviceError("");
+    if(isDesktopNetworkOffline()){
+      try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر تحويل الجلسة محليًا.");}
       return;
     }
-    setDeviceError("");
-    const {data,error}=await supabase.from("device_sessions").update({
-      session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd
-    }).eq("id",session.id).select("*").single();
-    if(error || !data){setDeviceError("تعذر تحويل الجلسة إلى وقت محدد. راجع تحديث قاعدة البيانات.");return;}
-    const {data:updatedDevice,error:deviceErrorResult}=await supabase.from("devices").update({
-      session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd
-    }).eq("id",device.id).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(deviceErrorResult){setDeviceError("تم تعديل الجلسة لكن تعذر تحديث وقت الجهاز.");return;}
-    setDevices(old=>old.map(d=>d.id===device.id?updatedDevice:d));
-    setActiveSessions(old=>({...old,[device.id]:data}));
+    const {data,error}=await supabase.rpc("update_device_session_offline",{
+      p_operation_id:operationId,p_session_id:session.id,p_device_id:device.id,
+      p_session_patch:sessionPatch,p_device_patch:devicePatch
+    });
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        try{await applyLocal();}catch(queueError){setDeviceError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ تحويل الوقت محليًا.");}
+      }else setDeviceError("تعذر تحويل الجلسة إلى وقت محدد: "+(error.message||"راجع الصلاحيات."));
+      return;
+    }
+    setDesktopCloudUnavailable(false);
+    setDevices(old=>old.map(d=>d.id===device.id?data.device:d));
+    setActiveSessions(old=>({...old,[device.id]:data.session}));
+    try{await Promise.all([upsertLocalCacheRows("device_sessions",[data.session]),upsertLocalCacheRows("devices",[data.device])]);}
+    catch(cacheError){console.warn("BeBo session conversion cache failed",cacheError);}
     setDeviceError("");
   }
 
