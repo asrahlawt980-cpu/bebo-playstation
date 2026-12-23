@@ -634,6 +634,62 @@ export default function App() {
     setExpenseSaving(false);
   }
 
+  async function editSale(sale:any) {
+    if (!isOwner) return;
+    const name = window.prompt("اسم الصنف", sale.product_name);
+    if (name === null) return;
+    const quantityText = window.prompt("الكمية", String(sale.quantity));
+    if (quantityText === null) return;
+    const priceText = window.prompt("سعر الوحدة", String(sale.unit_price));
+    if (priceText === null) return;
+    const quantity = Number(quantityText), unitPrice = Number(priceText);
+    if (!name.trim() || !Number.isInteger(quantity) || quantity < 1 || !Number.isFinite(unitPrice) || unitPrice <= 0) {
+      setSalesError("راجع اسم الصنف والكمية والسعر."); return;
+    }
+    setSalesError("");
+    const {data,error} = await supabase.from("sales").update({
+      product_name:name.trim(), quantity, unit_price:unitPrice, total_amount:quantity*unitPrice
+    }).eq("id",sale.id).select("*").single();
+    if (error) setSalesError("تعذر تعديل عملية البيع. راجع صلاحيات قاعدة البيانات.");
+    else setSales(old=>old.map(x=>x.id===sale.id?data:x));
+  }
+
+  async function deleteSale(sale:any) {
+    if (!isOwner || !window.confirm("متأكد إنك عايز تحذف عملية البيع دي؟")) return;
+    setSalesError("");
+    const {error} = await supabase.from("sales").delete().eq("id",sale.id);
+    if (error) setSalesError("تعذر حذف عملية البيع. راجع صلاحيات قاعدة البيانات.");
+    else setSales(old=>old.filter(x=>x.id!==sale.id));
+  }
+
+  async function editExpense(item:any) {
+    if (!isOwner) return;
+    const title = window.prompt("اسم المصروف", item.title);
+    if (title === null) return;
+    const category = window.prompt("نوع المصروف", item.category);
+    if (category === null) return;
+    const amountText = window.prompt("المبلغ بالجنيه", String(item.amount));
+    if (amountText === null) return;
+    const amount = Number(amountText);
+    if (!title.trim() || !category.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setExpensesError("راجع اسم المصروف والنوع والمبلغ."); return;
+    }
+    setExpensesError("");
+    const {data,error} = await supabase.from("expenses").update({
+      title:title.trim(), category:category.trim(), amount
+    }).eq("id",item.id).select("*").single();
+    if (error) setExpensesError("تعذر تعديل المصروف. راجع صلاحيات قاعدة البيانات.");
+    else setExpenses(old=>old.map(x=>x.id===item.id?data:x));
+  }
+
+  async function deleteExpense(item:any) {
+    if (!isOwner || !window.confirm("متأكد إنك عايز تحذف المصروف ده؟")) return;
+    setExpensesError("");
+    const {error} = await supabase.from("expenses").delete().eq("id",item.id);
+    if (error) setExpensesError("تعذر حذف المصروف. راجع صلاحيات قاعدة البيانات.");
+    else setExpenses(old=>old.filter(x=>x.id!==item.id));
+  }
+
   async function addSale(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSalesError("");
@@ -1143,11 +1199,12 @@ export default function App() {
           <section className="sales-history-panel">
             <div className="sales-panel-title"><h3>آخر عمليات البيع</h3><span>آخر 150 عملية</span></div>
             {salesLoading?<div className="devices-loading">جاري تحميل المبيعات...</div>:sales.length===0?<div className="devices-loading">مفيش عمليات بيع مسجلة لسه.</div>:<div className="sales-table-wrap"><table className="sales-table">
-              <thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الدفع</th><th>التاريخ</th></tr></thead>
+              <thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الدفع</th><th>التاريخ</th>{isOwner&&<th>إجراءات</th>}</tr></thead>
               <tbody>{sales.map(sale=><tr key={sale.id}>
                 <td>{sale.product_name}</td><td>{sale.quantity}</td><td>{Number(sale.unit_price).toFixed(2)} ج</td><td className="sales-total-cell">{Number(sale.total_amount||Number(sale.unit_price)*Number(sale.quantity)).toFixed(2)} ج</td>
                 <td>{sale.payment_method==="cash"?"نقدي":sale.payment_method==="card"?"بطاقة":"إنستا باي"}</td>
                 <td>{new Date(sale.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td>
+                {isOwner&&<td><button type="button" onClick={()=>editSale(sale)}>تعديل</button> <button type="button" onClick={()=>deleteSale(sale)}>حذف</button></td>}
               </tr>)}</tbody>
             </table></div>}
           </section>
@@ -1173,8 +1230,8 @@ export default function App() {
           <section className="sales-history-panel">
             <div className="sales-panel-title"><h3>سجل المصروفات</h3><span>آخر 200 عملية</span></div>
             {expensesLoading?<div className="devices-loading">جاري تحميل المصروفات...</div>:expenses.length===0?<div className="devices-loading">مفيش مصروفات مسجلة لسه.</div>:<div className="sales-table-wrap"><table className="sales-table">
-              <thead><tr><th>المصروف</th><th>النوع</th><th>المبلغ</th><th>الدفع</th><th>التاريخ</th><th>ملاحظات</th></tr></thead>
-              <tbody>{expenses.map((x:any)=><tr key={x.id}><td>{x.title}</td><td>{x.category}</td><td className="sales-total-cell">{Number(x.amount).toFixed(2)} ج</td><td>{x.payment_method==="cash"?"نقدي":x.payment_method==="card"?"بطاقة":"إنستا باي"}</td><td>{new Date(x.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{x.notes||"—"}</td></tr>)}</tbody>
+              <thead><tr><th>المصروف</th><th>النوع</th><th>المبلغ</th><th>الدفع</th><th>التاريخ</th><th>ملاحظات</th>{isOwner&&<th>إجراءات</th>}</tr></thead>
+              <tbody>{expenses.map((x:any)=><tr key={x.id}><td>{x.title}</td><td>{x.category}</td><td className="sales-total-cell">{Number(x.amount).toFixed(2)} ج</td><td>{x.payment_method==="cash"?"نقدي":x.payment_method==="card"?"بطاقة":"إنستا باي"}</td><td>{new Date(x.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{x.notes||"—"}</td>{isOwner&&<td><button type="button" onClick={()=>editExpense(x)}>تعديل</button> <button type="button" onClick={()=>deleteExpense(x)}>حذف</button></td>}</tr>)}</tbody>
             </table></div>}
           </section>
 
