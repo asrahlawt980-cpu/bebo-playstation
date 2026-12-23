@@ -1789,55 +1789,96 @@ export default function App() {
     if (mode === "timed" && (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440)) {
       setDeviceError("حدد مدة صحيحة من دقيقة إلى 24 ساعة."); return;
     }
+    if (device.status !== "available") {
+      setDeviceError("الجهاز مش متاح لبدء جلسة جديدة."); return;
+    }
+
     setDeviceError("");
+    const actorId = await getDesktopActorUserId();
+    if (!actorId) {
+      setDeviceError("جلسة الدخول غير متاحة. اتصل بالإنترنت وسجّل الدخول مرة أخرى.");
+      return;
+    }
+
+    // Keep one stable operation/session ID across the network request and any
+    // local retry. If the server commits but its response is lost, the same
+    // receipt returns the original session instead of starting a second one.
+    const operationId = newLocalUUID();
+    const sessionId = newLocalUUID();
+    const startedAt = new Date().toISOString();
+    const plannedEnd = mode === "timed" ? new Date(Date.now()+minutes*60000).toISOString() : null;
+    const hourlyRate = Number(device.hourly_rate);
+    const session = {
+      id: sessionId, device_id: device.id, device_name: device.name,
+      hourly_rate: hourlyRate, session_mode: mode,
+      started_at: startedAt, planned_end_at: plannedEnd, ended_at: null,
+      planned_duration_minutes: mode === "timed" ? minutes : null,
+      paused_at: null, paused_duration_seconds: 0,
+      play_charge: 0, drinks_charge: 0, total_charge: 0,
+      discount_amount: 0, discount_reason: null, created_by: actorId,
+      created_at: startedAt, __bebo_sync_action: "start_device_session"
+    };
+    const updatedDevice = {
+      id: device.id, status: "busy", session_started_at: startedAt,
+      session_mode: mode, session_end_at: plannedEnd
+    };
+
+    const applyLocal = async () => {
+      await queueDesktopOfflineChange("device_sessions","insert",session,[{
+        table:"devices",operation:"update",payload:updatedDevice
+      }],operationId);
+      setDevices(old=>old.map(d=>d.id===device.id?{...d,...updatedDevice}:d));
+      setActiveSessions(old=>({...old,[device.id]:session}));
+      setSessionOrders(old=>({...old,[sessionId]:[]}));
+    };
+
     if (isDesktopNetworkOffline()) {
-      if (device.status !== "available") { setDeviceError("الجهاز مش متاح لبدء جلسة جديدة."); return; }
-      try {
-        const actorId = await getDesktopActorUserId();
-        if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
-        const startedAt = new Date().toISOString();
-        const plannedEnd = mode === "timed" ? new Date(Date.now()+minutes*60000).toISOString() : null;
-        const session = {
-          id: newLocalUUID(), device_id: device.id, device_name: device.name,
-          hourly_rate: Number(device.hourly_rate), session_mode: mode,
-          started_at: startedAt, planned_end_at: plannedEnd, ended_at: null,
-          planned_duration_minutes: mode === "timed" ? minutes : null,
-          paused_at: null, paused_duration_seconds: 0,
-          play_charge: 0, drinks_charge: 0, total_charge: 0,
-          discount_amount: 0, discount_reason: null, created_by: actorId,
-          created_at: startedAt, __bebo_sync_action: "start_device_session"
-        };
-        const updatedDevice = {
-          id: device.id, status: "busy", session_started_at: startedAt,
-          session_mode: mode, session_end_at: plannedEnd
-        };
-        await queueDesktopOfflineChange("device_sessions","insert",session,[{
-          table:"devices",operation:"update",payload:updatedDevice
-        }]);
-        setDevices(old=>old.map(d=>d.id===device.id?{...d,...updatedDevice}:d));
-        setActiveSessions(old=>({...old,[device.id]:session}));
-        setSessionOrders(old=>({...old,[session.id]:[]}));
-      } catch (offlineError) {
+      try { await applyLocal(); }
+      catch (offlineError) {
         setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر بدء الجلسة محليًا.");
       }
       return;
     }
-    const {data,error} = await supabase.rpc("start_device_session", {
+
+    const {data,error} = await supabase.rpc("start_device_session_offline", {
+      p_operation_id: operationId,
       p_device_id: device.id,
+      p_session_id: sessionId,
       p_mode: mode,
-      p_minutes: mode === "timed" ? minutes : null
+      p_minutes: mode === "timed" ? minutes : null,
+      p_started_at: startedAt,
+      p_hourly_rate: hourlyRate
     });
-    if (error || !data?.session || !data?.device) {
-      setDeviceError(error?.message?.includes("already") || error?.message?.includes("غير متاح")
-        ? "الجهاز مش متاح لبدء جلسة جديدة."
-        : "تعذر بدء الجلسة. حدّث الصفحة وحاول مرة أخرى.");
+
+    if (error) {
+      if (isDesktopConnectivityError(error)) {
+        setDesktopCloudUnavailable(true);
+        try { await applyLocal(); }
+        catch (offlineError) {
+          setDeviceError(offlineError instanceof Error ? offlineError.message : "الاتصال انقطع وتعذر حفظ الجلسة محليًا.");
+        }
+      } else {
+        setDeviceError(error.message?.includes("already") || error.message?.includes("غير متاح")
+          ? "الجهاز مش متاح لبدء جلسة جديدة."
+          : "تعذر بدء الجلسة. " + (error.message || "راجع الاتصال والصلاحيات."));
+      }
       return;
     }
-    const session = data.session;
-    const updatedDevice = data.device;
-    setDevices(old=>old.map(d=>d.id===device.id?updatedDevice:d));
-    setActiveSessions(old=>({...old,[device.id]:session}));
-    setSessionOrders(old=>({...old,[session.id]:[]}));
+    if (!data?.session || !data?.device) {
+      setDeviceError("استجابة بدء الجلسة غير مكتملة. حدّث الصفحة قبل أي محاولة أخرى.");
+      return;
+    }
+
+    setDesktopCloudUnavailable(false);
+    setDevices(old=>old.map(d=>d.id===device.id?data.device:d));
+    setActiveSessions(old=>({...old,[device.id]:data.session}));
+    setSessionOrders(old=>({...old,[data.session.id]:[]}));
+    try {
+      await Promise.all([
+        upsertLocalCacheRows("devices",[data.device]),
+        upsertLocalCacheRows("device_sessions",[data.session])
+      ]);
+    } catch (cacheError) { console.warn("BeBo session start cache failed",cacheError); }
   }
 
   function getElapsedSessionMs(session:any, at=clockNow) {
