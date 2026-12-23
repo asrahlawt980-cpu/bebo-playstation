@@ -1631,29 +1631,57 @@ export default function App() {
       return;
     }
     setSaleSaving(true);
-    if (isDesktopNetworkOffline()) {
+
+    if (isTauriDesktop()) {
       try {
-        const actorId = await getDesktopActorUserId();
-        if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
-        const row = {
-          id: newLocalUUID(),
-          product_id: manual ? null : product.id,
-          product_name: productName,
-          category: manual ? "other" : product.category,
-          quantity, unit_price: amount, payment_method: salePaymentMethod,
-          notes: saleNotes.trim() || null, created_by: actorId,
-          created_at: new Date().toISOString()
+        const actorId=await getDesktopActorUserId();
+        if(!actorId) throw new Error("جلسة الدخول غير متاحة.");
+        const operationId=newLocalUUID();
+        const row={
+          id:newLocalUUID(),
+          product_id:manual?null:product.id,
+          product_name:productName,
+          category:manual?"other":product.category,
+          quantity,unit_price:amount,payment_method:salePaymentMethod,
+          notes:saleNotes.trim()||null,created_by:actorId,created_at:new Date().toISOString()
         };
-        await queueDesktopOfflineChange("sales","insert",row);
-        setSales(old => [row, ...old]);
-        setSaleManualName(""); setSaleManualAmount(""); setSaleQuantity("1");
-        setSaleNotes(""); setSaleProductId("__manual__"); setSalesView("history");
-      } catch (offlineError) {
-        setSalesError(offlineError instanceof Error ? offlineError.message : "تعذر حفظ البيع محليًا.");
+        const saveLocally=async()=>{
+          await queueDesktopOfflineChange("sales","insert",row,[],operationId);
+          setSales(old=>[row,...old]);
+        };
+        if(isDesktopNetworkOffline()){
+          await saveLocally();
+        }else{
+          const {data,error}=await supabase.rpc("apply_desktop_change",{
+            p_operation_id:operationId,p_table:"sales",p_operation:"insert",p_payload:row
+          });
+          if(error){
+            if(isDesktopConnectivityError(error)){
+              setDesktopCloudUnavailable(true);
+              await saveLocally();
+            }else{
+              throw new Error(error.message?.includes("row-level security")
+                ?"مش مسموح بتسجيل العملية بالحساب الحالي. راجع صلاحيات الموظفين."
+                :"تعذر حفظ البيع: "+(error.message||"راجع البيانات والصلاحيات."));
+            }
+          }else{
+            setDesktopCloudUnavailable(false);
+            const saved=data?.result||data;
+            setSales(old=>[saved,...old]);
+            try{await upsertLocalCacheRows("sales",[saved]);}
+            catch(cacheError){console.warn("BeBo online sale cache failed",cacheError);}
+          }
+        }
+        setSaleManualName("");setSaleManualAmount("");setSaleQuantity("1");
+        setSaleNotes("");setSaleProductId("__manual__");setSalesView("history");
+      }catch(error){
+        setSalesError(error instanceof Error?error.message:"تعذر حفظ البيع محليًا أو على السحابة.");
+      }finally{
+        setSaleSaving(false);
       }
-      setSaleSaving(false);
       return;
     }
+
     const {data:userData} = await supabase.auth.getUser();
     const payload = {
       product_id: manual ? null : product.id,
@@ -1672,10 +1700,6 @@ export default function App() {
         : "تعذر حفظ البيع. راجع البيانات وحاول مرة أخرى.");
     } else {
       setSales(old => [data, ...old]);
-      if (isTauriDesktop()) {
-        try { await saveLocalTableSnapshot("sales",[data,...sales]); }
-        catch (cacheError) { console.warn("BeBo online sale cache failed",cacheError); }
-      }
       setSaleManualName("");
       setSaleManualAmount("");
       setSaleQuantity("1");
