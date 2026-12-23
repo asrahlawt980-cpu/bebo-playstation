@@ -1357,16 +1357,27 @@ export default function App() {
   async function deleteDrinkAccountOrder(type:"mohamed"|"external",order:any) {
     if(!isOwner)return;
     if(!window.confirm("حذف الطلب ده؟"))return;
-    if (isDesktopNetworkOffline()) {
-      try {
-        await queueDesktopOfflineChange("drink_account_orders","delete",{id:order.id});
-        setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
-      } catch { setDrinkAccountError("تعذر حذف الطلب محليًا."); }
+    const operationId=newLocalUUID();
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("drink_account_orders","delete",{id:order.id},[],operationId);
+      setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
+    };
+    if(isDesktopNetworkOffline()){
+      try{await applyLocal();}catch{setDrinkAccountError("تعذر حذف الطلب محليًا.");}
       return;
     }
-    const {error}=await supabase.from("drink_account_orders").delete().eq("id",order.id);
-    if(error)setDrinkAccountError("تعذر حذف الطلب.");
-    else setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
+    const {error}=await supabase.rpc("apply_desktop_change",{
+      p_operation_id:operationId,p_table:"drink_account_orders",p_operation:"delete",p_payload:{id:order.id}
+    });
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        try{await applyLocal();}catch{setDrinkAccountError("الاتصال انقطع وتعذر حفظ الحذف محليًا.");}
+      }else setDrinkAccountError("تعذر حذف الطلب.");
+    }else{
+      setDesktopCloudUnavailable(false);
+      setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
+    }
   }
 
   async function addFridgeItem() {
@@ -2284,18 +2295,27 @@ export default function App() {
   }
   async function removeDrink(sessionId:string, orderId:string) {
     if (!isOwner) { setDeviceError("حذف طلبات الروم متاح للمالك فقط."); return; }
-    if (isDesktopNetworkOffline()) {
-      try {
-        await queueDesktopOfflineChange("session_orders","delete",{id:orderId});
-        setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
-      } catch (offlineError) {
-        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر حذف الطلب محليًا.");
-      }
+    const operationId=newLocalUUID();
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("session_orders","delete",{id:orderId},[],operationId);
+      setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
+    };
+    if(isDesktopNetworkOffline()){
+      try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر حذف الطلب محليًا.");}
       return;
     }
-    const {error}=await supabase.from("session_orders").delete().eq("id",orderId);
-    if(error) {setDeviceError("تعذر حذف الطلب.");return;}
-    setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
+    const {error}=await supabase.rpc("apply_desktop_change",{
+      p_operation_id:operationId,p_table:"session_orders",p_operation:"delete",p_payload:{id:orderId}
+    });
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        try{await applyLocal();}catch(queueError){setDeviceError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ الحذف محليًا.");}
+      }else setDeviceError("تعذر حذف الطلب.");
+    }else{
+      setDesktopCloudUnavailable(false);
+      setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
+    }
   }
 
   async function saveMenuPrice(itemId:string) {
