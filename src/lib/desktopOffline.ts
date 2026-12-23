@@ -561,6 +561,27 @@ export async function readLocalTableSnapshot<T extends Record<string, unknown> =
   return rows.map(row => JSON.parse(row.payload_json) as T);
 }
 
+export async function hasPendingLocalChange(
+  table: string,
+  recordId: string,
+  referenceField = "id"
+): Promise<boolean> {
+  if (!OFFLINE_TABLES.has(table) || !recordId) return false;
+  if (!/^[a-zA-Z0-9_]+$/.test(referenceField)) throw new Error("invalid_local_queue_reference_field");
+  const db=await getDatabase();
+  await initializeDesktopOfflineStore();
+  const rows=await db.select<Array<{payload_json:string}>>(
+    "SELECT payload_json FROM local_sync_queue WHERE table_name=$1 AND status IN ('pending','syncing','failed')",
+    [table]
+  );
+  return rows.some(row=>{
+    try {
+      const payload=JSON.parse(row.payload_json) as Record<string,unknown>;
+      return String(payload[referenceField]??"")===recordId;
+    } catch { return false; }
+  });
+}
+
 export async function countPendingLocalChanges(): Promise<number> {
   const db = await getDatabase();
   await initializeDesktopOfflineStore();
