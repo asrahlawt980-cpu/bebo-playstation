@@ -103,6 +103,12 @@ export default function App() {
   const [archiveError, setArchiveError] = useState("");
   const [sales, setSales] = useState<any[]>([]);
   const [salesMonth, setSalesMonth] = useState(currentCairoMonth);
+  const [ledgerEdit, setLedgerEdit] = useState<{
+    kind:"sale"|"expense"; id:string; title:string; category:string;
+    quantity:string; unitPrice:string; amount:string;
+    paymentMethod:"cash"|"card"|"instapay"; notes:string;
+  }|null>(null);
+  const [ledgerEditSaving, setLedgerEditSaving] = useState(false);
   const [saleProducts, setSaleProducts] = useState<any[]>([]);
   const [saleProductId, setSaleProductId] = useState("__manual__");
   const [saleManualName, setSaleManualName] = useState("");
@@ -863,24 +869,73 @@ export default function App() {
     setExpenseSaving(false);
   }
 
-  async function editSale(sale:any) {
+  function editSale(sale:any) {
     if (!isOwner) return;
-    const name = window.prompt("اسم الصنف", sale.product_name);
-    if (name === null) return;
-    const quantityText = window.prompt("الكمية", String(sale.quantity));
-    if (quantityText === null) return;
-    const priceText = window.prompt("سعر الوحدة", String(sale.unit_price));
-    if (priceText === null) return;
-    const quantity = Number(quantityText), unitPrice = Number(priceText);
-    if (!name.trim() || !Number.isInteger(quantity) || quantity < 1 || !Number.isFinite(unitPrice) || unitPrice <= 0) {
-      setSalesError("راجع اسم الصنف والكمية والسعر."); return;
+    setLedgerEdit({
+      kind:"sale",id:sale.id,title:String(sale.product_name||""),category:String(sale.category||"other"),
+      quantity:String(sale.quantity??1),unitPrice:String(sale.unit_price??0),amount:"",
+      paymentMethod:sale.payment_method==="card"||sale.payment_method==="instapay"?sale.payment_method:"cash",
+      notes:String(sale.notes||"")
+    });
+  }
+
+  function editExpense(item:any) {
+    if (!isOwner) return;
+    setLedgerEdit({
+      kind:"expense",id:item.id,title:String(item.title||""),category:String(item.category||"أخرى"),
+      quantity:"1",unitPrice:"",amount:String(item.amount??0),
+      paymentMethod:item.payment_method==="card"||item.payment_method==="instapay"?item.payment_method:"cash",
+      notes:String(item.notes||"")
+    });
+  }
+
+  async function saveLedgerEdit() {
+    if (!isOwner || !ledgerEdit || ledgerEditSaving) return;
+    const title=ledgerEdit.title.trim();
+    if (!title) {
+      if (ledgerEdit.kind==="sale") setSalesError("اكتب اسم الصنف.");
+      else setExpensesError("اكتب اسم المصروف.");
+      return;
     }
-    setSalesError("");
-    const {data,error} = await supabase.from("sales").update({
-      product_name:name.trim(), quantity, unit_price:unitPrice, total_amount:quantity*unitPrice
-    }).eq("id",sale.id).select("*").single();
-    if (error) setSalesError("تعذر تعديل عملية البيع. راجع صلاحيات قاعدة البيانات.");
-    else setSales(old=>old.map(x=>x.id===sale.id?data:x));
+    setLedgerEditSaving(true);
+    if (ledgerEdit.kind==="sale") {
+      const quantity=Number(ledgerEdit.quantity);
+      const unitPrice=Number(ledgerEdit.unitPrice);
+      if (!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unitPrice)||unitPrice<=0) {
+        setSalesError("راجع الكمية وسعر الوحدة.");
+        setLedgerEditSaving(false);
+        return;
+      }
+      setSalesError("");
+      const {data,error}=await supabase.from("sales").update({
+        product_name:title,quantity,unit_price:unitPrice,total_amount:quantity*unitPrice,
+        payment_method:ledgerEdit.paymentMethod,notes:ledgerEdit.notes.trim()||null
+      }).eq("id",ledgerEdit.id).select("*").single();
+      if (error) setSalesError("تعذر تعديل عملية البيع. راجع الاتصال والصلاحيات.");
+      else {
+        setSales(old=>old.map(x=>x.id===ledgerEdit.id?data:x));
+        setLedgerEdit(null);
+      }
+    } else {
+      const amount=Number(ledgerEdit.amount);
+      const category=ledgerEdit.category.trim();
+      if (!category||!Number.isFinite(amount)||amount<=0) {
+        setExpensesError("راجع نوع المصروف والمبلغ.");
+        setLedgerEditSaving(false);
+        return;
+      }
+      setExpensesError("");
+      const {data,error}=await supabase.from("expenses").update({
+        title,category,amount,payment_method:ledgerEdit.paymentMethod,
+        notes:ledgerEdit.notes.trim()||null
+      }).eq("id",ledgerEdit.id).select("*").single();
+      if (error) setExpensesError("تعذر تعديل المصروف. راجع الاتصال والصلاحيات.");
+      else {
+        setExpenses(old=>old.map(x=>x.id===ledgerEdit.id?data:x));
+        setLedgerEdit(null);
+      }
+    }
+    setLedgerEditSaving(false);
   }
 
   async function deleteSale(sale:any) {
@@ -1521,7 +1576,7 @@ export default function App() {
             </section>;
           })}</div>}
                 </div>:activeSection==="جرد التلاجة"?<div className="devices-section fridge-section">
-          <div className="devices-intro"><div><h2>جرد التلاجة</h2><p>متابعة المشروبات الساقعة والمياه فقط — الخصم تلقائي من المبيعات وطلبات الرومات.</p></div><span>{fridgeItems.length} صنف</span></div>
+          <div className="devices-intro"><div><h2>جرد التلاجة</h2><p>متابعة المشروبات الساقعة والمياه — الخصم تلقائي من المبيعات وطلبات الرومات وحسابات المشروبات.</p></div><span>{fridgeItems.length} صنف</span></div>
           {fridgeError && <div className="device-error" role="alert">{fridgeError}</div>}
           <div className="fridge-toolbar">
             <label>الشهر
@@ -1868,6 +1923,33 @@ export default function App() {
           </section>
         </div>}
 
+        {ledgerEdit && <div className="invoice-overlay" role="presentation" onClick={()=>{if(!ledgerEditSaving)setLedgerEdit(null);}}>
+          <section className="simple-item-modal ledger-edit-modal" role="dialog" aria-modal="true" aria-labelledby="ledger-edit-title" onClick={e=>e.stopPropagation()}>
+            <div className="simple-item-modal-head">
+              <div><span>BEBO RECORDS</span><h2 id="ledger-edit-title">{ledgerEdit.kind==="sale"?"تعديل عملية بيع":"تعديل مصروف"}</h2><p>عدّل البيانات المطلوبة ثم احفظ التغييرات.</p></div>
+              <button type="button" disabled={ledgerEditSaving} onClick={()=>setLedgerEdit(null)}>×</button>
+            </div>
+            <label>{ledgerEdit.kind==="sale"?"اسم الصنف":"اسم المصروف"}
+              <input autoFocus value={ledgerEdit.title} onChange={e=>setLedgerEdit(old=>old?{...old,title:e.target.value}:old)} placeholder={ledgerEdit.kind==="sale"?"اسم الصنف":"اسم المصروف"}/>
+            </label>
+            {ledgerEdit.kind==="sale" ? <>
+              <div className="simple-fridge-pair ledger-edit-pair">
+                <label>الكمية<input type="number" min="1" step="1" value={ledgerEdit.quantity} onChange={e=>setLedgerEdit(old=>old?{...old,quantity:e.target.value}:old)}/></label>
+                <label>سعر الوحدة<input type="number" min="0.01" step="0.01" value={ledgerEdit.unitPrice} onChange={e=>setLedgerEdit(old=>old?{...old,unitPrice:e.target.value}:old)}/></label>
+              </div>
+              <label>طريقة الدفع<select value={ledgerEdit.paymentMethod} onChange={e=>setLedgerEdit(old=>old?{...old,paymentMethod:e.target.value as "cash"|"card"|"instapay"}:old)}><option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option></select></label>
+              <div className="ledger-edit-total"><span>الإجمالي بعد التعديل</span><strong>{((Number(ledgerEdit.quantity)||0)*(Number(ledgerEdit.unitPrice)||0)).toFixed(2)} جنيه</strong></div>
+            </> : <>
+              <div className="simple-fridge-pair ledger-edit-pair">
+                <label>نوع المصروف<input value={ledgerEdit.category} onChange={e=>setLedgerEdit(old=>old?{...old,category:e.target.value}:old)} placeholder="مثال: مشتريات"/></label>
+                <label>المبلغ بالجنيه<input type="number" min="0.01" step="0.01" value={ledgerEdit.amount} onChange={e=>setLedgerEdit(old=>old?{...old,amount:e.target.value}:old)}/></label>
+              </div>
+              <label>طريقة الدفع<select value={ledgerEdit.paymentMethod} onChange={e=>setLedgerEdit(old=>old?{...old,paymentMethod:e.target.value as "cash"|"card"|"instapay"}:old)}><option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option></select></label>
+            </>}
+            <label>ملاحظات (اختياري)<input value={ledgerEdit.notes} onChange={e=>setLedgerEdit(old=>old?{...old,notes:e.target.value}:old)} placeholder="أضف ملاحظة لو محتاج"/></label>
+            <div className="simple-item-modal-actions"><button type="button" className="simple-item-cancel" disabled={ledgerEditSaving} onClick={()=>setLedgerEdit(null)}>إلغاء</button><button type="button" className="simple-item-save" disabled={ledgerEditSaving||!ledgerEdit.title.trim()} onClick={saveLedgerEdit}>{ledgerEditSaving?"جاري الحفظ...":"حفظ التعديلات"}</button></div>
+          </section>
+        </div>}
         {deviceAddModalOpen && <div className="invoice-overlay" role="presentation" onClick={()=>{if(!addingDevice)setDeviceAddModalOpen(false);}}>
           <section className="simple-item-modal" role="dialog" aria-modal="true" aria-labelledby="device-add-title" onClick={e=>e.stopPropagation()}>
             <div className="simple-item-modal-head"><div><span>BEBO DEVICES</span><h2 id="device-add-title">إضافة جهاز جديد</h2><p>اكتب اسم الجهاز وسعر الساعة، والجهاز هيبدأ متاح.</p></div><button type="button" disabled={addingDevice} onClick={()=>setDeviceAddModalOpen(false)}>×</button></div>
