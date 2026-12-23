@@ -116,6 +116,11 @@ export async function initializeDesktopOfflineStore(): Promise<void> {
         )`
       ];
       for (const statement of statements) await db.execute(statement);
+      // A desktop crash can leave an operation marked as syncing. It is safe
+      // to retry it because queue entries carry stable idempotency keys.
+      await db.execute(
+        "UPDATE local_sync_queue SET status = 'pending', last_error = COALESCE(last_error, 'Recovered after an interrupted desktop run') WHERE status = 'syncing'"
+      );
       const now = new Date().toISOString();
       await db.execute(
         "INSERT INTO local_meta (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT(key) DO UPDATE SET updated_at = excluded.updated_at",
@@ -147,13 +152,30 @@ export async function enqueueLocalChange(input: {
   const id = makeId();
   const createdAt = new Date().toISOString();
   const idempotencyKey = input.idempotencyKey || makeId();
+  const payloadJson = JSON.stringify(input.payload);
   await db.execute(
     `INSERT INTO local_sync_queue
       (id, idempotency_key, table_name, operation, payload_json, actor_user_id, status, attempts, created_at)
-      VALUES ($1,$2,$3,$4,$5,$6,'pending',0,$7)`,
-    [id, idempotencyKey, input.table, input.operation, JSON.stringify(input.payload), input.actorUserId, createdAt]
+      VALUES ($1,$2,$3,$4,$5,$6,'pending',0,$7)
+      ON CONFLICT(idempotency_key) DO NOTHING`,
+    [id, idempotencyKey, input.table, input.operation, payloadJson, input.actorUserId, createdAt]
   );
-  return id;
+  const rows = await db.select<Array<{
+    id: string; table_name: string; operation: QueueOperation;
+    payload_json: string; actor_user_id: string;
+  }>>(
+    "SELECT id, table_name, operation, payload_json, actor_user_id FROM local_sync_queue WHERE idempotency_key = $1",
+    [idempotencyKey]
+  );
+  const existing = rows[0];
+  if (!existing) throw new Error("local_queue_insert_failed");
+  if (existing.table_name !== input.table ||
+      existing.operation !== input.operation ||
+      existing.payload_json !== payloadJson ||
+      existing.actor_user_id !== input.actorUserId) {
+    throw new Error("local_idempotency_key_reused_with_different_payload");
+  }
+  return existing.id;
 }
 
 export async function listPendingLocalChanges(limit = 100): Promise<QueuedLocalChange[]> {
@@ -203,15 +225,54 @@ export async function saveLocalTableSnapshot(table: string, rows: Array<Record<s
   const db = await getDatabase();
   await initializeDesktopOfflineStore();
   const cachedAt = new Date().toISOString();
-  await db.execute("DELETE FROM local_cached_records WHERE table_name = $1", [table]);
-  for (const row of rows) {
-    const recordId = typeof row.id === "string" ? row.id : null;
-    if (!recordId) continue;
-    await db.execute(
-      "INSERT OR REPLACE INTO local_cached_records (table_name, record_id, payload_json, cached_at) VALUES ($1,$2,$3,$4)",
-      [table, recordId, JSON.stringify(row), cachedAt]
-    );
+  await db.execute("BEGIN IMMEDIATE");
+  try {
+    await db.execute("DELETE FROM local_cached_records WHERE table_name = $1", [table]);
+    for (const row of rows) {
+      const recordId = typeof row.id === "string" ? row.id : null;
+      if (!recordId) continue;
+      await db.execute(
+        "INSERT OR REPLACE INTO local_cached_records (table_name, record_id, payload_json, cached_at) VALUES ($1,$2,$3,$4)",
+        [table, recordId, JSON.stringify(row), cachedAt]
+      );
+    }
+    await db.execute("COMMIT");
+  } catch (error) {
+    try { await db.execute("ROLLBACK"); } catch { /* Preserve the original write error. */ }
+    throw error;
   }
+}
+
+export async function applyLocalChangeToSnapshot(input: {
+  table: string;
+  operation: QueueOperation;
+  payload: Record<string, unknown>;
+}): Promise<void> {
+  if (!OFFLINE_TABLES.has(input.table)) throw new Error("table_not_allowed_for_local_cache");
+  const recordId = typeof input.payload.id === "string" ? input.payload.id : null;
+  if (!recordId) throw new Error("local_change_record_id_required");
+  const db = await getDatabase();
+  await initializeDesktopOfflineStore();
+  if (input.operation === "delete") {
+    await db.execute(
+      "DELETE FROM local_cached_records WHERE table_name = $1 AND record_id = $2",
+      [input.table, recordId]
+    );
+    return;
+  }
+  let payload = input.payload;
+  if (input.operation === "update") {
+    const rows = await db.select<Array<{ payload_json: string }>>(
+      "SELECT payload_json FROM local_cached_records WHERE table_name = $1 AND record_id = $2",
+      [input.table, recordId]
+    );
+    if (!rows[0]) throw new Error("local_cached_record_not_found");
+    payload = { ...JSON.parse(rows[0].payload_json), ...input.payload };
+  }
+  await db.execute(
+    "INSERT OR REPLACE INTO local_cached_records (table_name, record_id, payload_json, cached_at) VALUES ($1,$2,$3,$4)",
+    [input.table, recordId, JSON.stringify(payload), new Date().toISOString()]
+  );
 }
 
 export async function readLocalTableSnapshot<T extends Record<string, unknown> = Record<string, unknown>>(table: string): Promise<T[]> {
