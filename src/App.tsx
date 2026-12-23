@@ -671,7 +671,7 @@ export default function App() {
       return;
     }
     const {data,error} = await supabase.from("fridge_inventory_items").insert({
-      name, product_id:null, menu_item_id:menuItem.id, is_active:true
+      name, product_id:fridgeNewProductId || null, menu_item_id:menuItem.id, is_active:true
     }).select("*").single();
     if (error) {
       await supabase.from("bebo_menu").delete().eq("id",menuItem.id);
@@ -694,7 +694,7 @@ export default function App() {
       }
     }
     setFridgeNewName(""); setFridgeNewOpeningQuantity("0");
-    setFridgeNewPrice(""); setFridgeNewCategory("");
+    setFridgeNewPrice(""); setFridgeNewCategory(""); setFridgeNewProductId("");
     setFridgeSaving(false);
   }
 
@@ -1405,11 +1405,15 @@ export default function App() {
                 <option value="">اختار قسم المنيو</option>
                 {[...new Set(fridgeMenuItems.map((item:any)=>item.category_ar))].map((category:any)=><option key={category} value={category}>{category}</option>)}
               </select>
+              <select value={fridgeNewProductId} onChange={e=>setFridgeNewProductId(e.target.value)}>
+                <option value="">بدون ربط بمنتج مبيعات</option>
+                {fridgeProducts.filter((product:any)=>!fridgeItems.some((item:any)=>item.product_id===product.id)).map((product:any)=><option key={product.id} value={product.id}>{product.name} — {Number(product.price).toFixed(2)} ج</option>)}
+              </select>
               <input type="number" min="0" step="0.5" value={fridgeNewPrice} onChange={e=>setFridgeNewPrice(e.target.value)} placeholder="السعر بالجنيه" required/>
               <input type="number" min="0" step="1" value={fridgeNewOpeningQuantity} onChange={e=>setFridgeNewOpeningQuantity(e.target.value)} placeholder="العدد الموجود حاليًا" required/>
               <button type="button" disabled={fridgeSaving} onClick={addFridgeItem}>{fridgeSaving?"جاري الحفظ...":"إضافة للمنيو والجرد"}</button>
             </div>
-            <small className="fridge-note">هتحدد السعر والقسم والعدد وقت الإضافة. وتقدر تعدّل سعر أي صنف بعد كده من قسم منيو بيبو.</small>
+            <small className="fridge-note">هتحدد السعر والقسم والعدد وقت الإضافة. اربط بمنتج مبيعات لو عايز البيع منه يخصم من الجرد تلقائيًا. وتقدر تعدّل سعر أي صنف بعد كده من قسم منيو بيبو.</small>
           </section>}
           <section className="fridge-panel">
             <div className="sales-panel-title"><h3>إضافة كمية للتلاجة</h3><span>اختار الصنف واكتب الكمية اللي دخلت التلاجة</span></div>
