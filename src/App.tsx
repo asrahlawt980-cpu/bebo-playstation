@@ -577,28 +577,20 @@ export default function App() {
     return data;
   }
 
-  async function addDrinkAccountOrder(type:"mohamed"|"external",e:FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form=drinkAccountForms[type];
-    const name=form.name.trim();
-    const quantity=Number(form.quantity);
-    const price=Number(form.price);
-    if(!name||!Number.isInteger(quantity)||quantity<1||form.price.trim()===""||!Number.isFinite(price)||price<0){
-      setDrinkAccountError("اكتب اسم الطلب والكمية والسعر بشكل صحيح.");return;
-    }
+  async function addMenuDrinkToAccount(type:"mohamed"|"external",item:{id:string;name_ar:string;price:number}) {
+    if(drinkAccountSaving)return;
     setDrinkAccountSaving(true);setDrinkAccountError("");
     try {
       const account=await ensureDrinkAccount(type);
       const {data:userData}=await supabase.auth.getUser();
       const {data,error}=await supabase.from("drink_account_orders").insert({
-        account_id:account.id,item_name:name,quantity,unit_price:price,
-        note:form.note.trim()||null,created_by:userData.user?.id
+        account_id:account.id,item_name:item.name_ar,quantity:1,unit_price:Number(item.price),
+        note:null,created_by:userData.user?.id
       }).select("*").single();
       if(error) throw error;
       setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),data]}));
-      setDrinkAccountForms(old=>({...old,[type]:{name:"",quantity:"1",price:"",note:""}}));
     } catch {
-      setDrinkAccountError("تعذر إضافة الطلب. تأكد من أن الحساب مفتوح وحاول مرة أخرى.");
+      setDrinkAccountError("تعذر إضافة المشروب. حاول مرة أخرى.");
     }
     setDrinkAccountSaving(false);
   }
@@ -1250,7 +1242,7 @@ export default function App() {
               <button className="finish-session" onClick={()=>finishDeviceSession(device)}>مراجعة الحساب وإنهاء التايم</button></div> : device.status==="available" ? <div className="session-start"><label>نوع الجلسة</label><select value={sessionMode[device.id]||"open"} onChange={e=>setSessionMode(old=>({...old,[device.id]:e.target.value as "open"|"timed"}))}><option value="open">مفتوحة لحد ما أقفلها</option><option value="timed">بوقت محدد</option></select>{sessionMode[device.id]==="timed" && <><label>المدة بالدقائق</label><input type="number" min="1" max="1440" value={sessionMinutes[device.id]||"60"} onChange={e=>setSessionMinutes(old=>({...old,[device.id]:e.target.value}))}/></>}<button className="start-session" onClick={()=>startDeviceSession(device)}>▶ تشغيل التايم</button></div> : <div className="session-start"><label>حالة الجهاز</label><select value={device.status} onChange={e=>changeDeviceStatus(device.id,e.target.value)}><option value="available">متاح</option><option value="maintenance">صيانة</option></select></div>}
           </article>)}</div>}
 
-          <div className="devices-intro"><div><h2>حسابات المشروبات المستقلة</h2><p>طلبات متراكمة بالترتيب، من غير تايم، والسعر والملاحظات حسب ما تكتب.</p></div><span>حسابات منفصلة عن الرومات</span></div>
+          <div className="devices-intro"><div><h2>حسابات المشروبات المستقلة</h2><p>اختار المشروب من المنيو واضغط عليه لإضافته — من غير كتابة أو تايم.</p></div><span>حسابات منفصلة عن الرومات</span></div>
           {drinkAccountError&&<div className="device-error" role="alert">{drinkAccountError}</div>}
           <div className="devices-grid drink-account-grid">
             {([{type:"mohamed",title:"محمد الحلاق",subtitle:"حساب مفتوح بدون مدة زمنية"},{type:"external",title:"خارجي",subtitle:"طلبات المشروبات التي تخرج خارج المكان"}] as const).map(({type,title,subtitle})=>{
@@ -1259,14 +1251,17 @@ export default function App() {
               const total=orders.reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0);
               return <section className="device-card drink-account-card" key={type}>
                 <div className="device-card-head"><div className="device-icon drink-account-icon"><ShoppingCart/></div><span className={`device-status ${account?"available":"maintenance"}`}>{account?"الحساب مفتوح":"جاهز للبدء"}</span></div><h3 className="drink-account-title">{title}</h3><p className="drink-account-subtitle">{subtitle}</p>
-                <form className="sales-form-grid drink-account-form" onSubmit={e=>addDrinkAccountOrder(type,e)}>
-                  <label>اسم المشروب / الطلب<input required value={drinkAccountForms[type].name} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],name:e.target.value}}))} placeholder="مثال: شاي / 2 شاي"/></label>
-                  <label>الكمية<input type="number" min="1" step="1" required value={drinkAccountForms[type].quantity} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],quantity:e.target.value}}))}/></label>
-                  <label>سعر الوحدة (جنيه)<input type="number" min="0" step="0.01" required value={drinkAccountForms[type].price} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],price:e.target.value}}))} placeholder="اكتب السعر"/></label>
-                  <label className="sales-notes-field">ملاحظات / اسم العميل<input value={drinkAccountForms[type].note} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],note:e.target.value}}))} placeholder="اختياري — مثال: أحمد / بدون سكر"/></label>
-                  <div className="sales-form-footer"><span>الإضافة تظهر في آخر القائمة حسب وقت تسجيلها.</span><button type="submit" disabled={drinkAccountSaving}>{drinkAccountSaving?"جاري الحفظ...":"إضافة الطلب"}</button></div>
-                </form>
-                <div className="drink-orders-panel"><div className="drink-orders-heading"><h4>قائمة المشروبات والطلبات</h4><span>{orders.length} طلب</span></div>
+                <div className="drink-account-menu">
+                  <div className="drink-orders-heading"><h4>اختار من منيو بيبو</h4><span>اضغط على المشروب لإضافته للحساب</span></div>
+                  {menuItems.length===0?<p className="menu-readonly-note">لا توجد مشروبات مفعّلة في المنيو حاليًا.</p>:
+                    [...new Set(menuItems.map(item=>item.category_ar))].map(category=><div className="drink-menu-category" key={category}>
+                      <h4>{category}</h4>
+                      <div className="drink-menu-grid">{menuItems.filter(item=>item.category_ar===category).map(item=><button type="button" className="drink-menu-item" key={item.id} disabled={drinkAccountSaving} onClick={()=>addMenuDrinkToAccount(type,item)}>
+                        <span>{item.name_ar}</span><strong>{Number(item.price).toFixed(2)} ج</strong><small>＋ إضافة للحساب</small>
+                      </button>)}</div>
+                    </div>)}
+                </div>
+                <div className="drink-orders-panel"><div className="drink-orders-heading"><h4>الطلبات المضافة</h4><span>{orders.length} طلب</span></div>
                   {orders.length===0?<p>لسه مفيش طلبات في الحساب.</p>:<div className="sales-table-wrap"><table className="sales-table"><thead><tr><th>الطلب</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الملاحظة</th>{isOwner&&<th>حذف</th>}</tr></thead><tbody>{orders.map((o:any)=><tr key={o.id}><td>{o.item_name}</td><td>{o.quantity}</td><td>{Number(o.unit_price).toFixed(2)} ج</td><td>{(Number(o.unit_price)*Number(o.quantity)).toFixed(2)} ج</td><td>{o.note||"—"}</td>{isOwner&&<td><button type="button" onClick={()=>deleteDrinkAccountOrder(type,o)}>حذف</button></td>}</tr>)}</tbody></table></div>}
                   <div className="drink-account-total"><span>إجمالي الحساب</span><strong>{total.toFixed(2)} <small>جنيه</small></strong></div>
                   <button type="button" className="invoice-close-button" disabled={!account||drinkAccountSaving} onClick={()=>closeDrinkAccount(type)}>إغلاق الحساب وحفظه</button>
