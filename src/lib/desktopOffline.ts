@@ -462,22 +462,6 @@ export async function saveLocalTableSnapshot(table: string, rows: Array<Record<s
         )
       : [];
 
-    // Sales trigger stock deductions remotely. Mirror those pending
-    // deductions in the local product snapshot until their sales rows sync.
-    if (table === "products") {
-      const pendingSales = await db.select<Array<{payload_json:string}>>(
-        "SELECT payload_json FROM local_sync_queue WHERE table_name='sales' AND operation='insert' AND status IN ('pending','syncing','failed') ORDER BY created_at,rowid"
-      );
-      for (const queuedSale of pendingSales) {
-        const sale = JSON.parse(queuedSale.payload_json) as Record<string,unknown>;
-        const productId = typeof sale.product_id === "string" ? sale.product_id : null;
-        if (!productId) continue;
-        const product = records.get(productId) || prior.get(productId);
-        if (!product || typeof product.stock !== "number") continue;
-        records.set(productId,{...product,stock:Math.max(0,product.stock-Number(sale.quantity||0))});
-      }
-    }
-
     // Re-apply queued local intent over the latest server snapshot. This keeps
     // unsynchronized writes visible if the app reloads or the user opens the
     // related page before the sync worker finishes.
