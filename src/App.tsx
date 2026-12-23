@@ -97,6 +97,7 @@ export default function App() {
   const [archiveError, setArchiveError] = useState("");
   const [sales, setSales] = useState<any[]>([]);
   const [salesMonth, setSalesMonth] = useState("");
+  const [salesView, setSalesView] = useState<"history"|"new">("history");
   const [ledgerEdit, setLedgerEdit] = useState<{
     kind:"sale"|"expense"; id:string; title:string; category:string;
     quantity:string; unitPrice:string; amount:string;
@@ -115,6 +116,7 @@ export default function App() {
   const [salesError, setSalesError] = useState("");
   const [expenses, setExpenses] = useState<any[]>([]);
   const [expensesMonth, setExpensesMonth] = useState("");
+  const [expensesView, setExpensesView] = useState<"history"|"new">("history");
   const [expenseTitle, setExpenseTitle] = useState("");
   const [expenseCategory, setExpenseCategory] = useState("مشتريات");
   const [expenseAmount, setExpenseAmount] = useState("");
@@ -859,6 +861,7 @@ export default function App() {
     } else {
       setExpenses(old => [data,...old]);
       setExpenseTitle(""); setExpenseAmount(""); setExpenseNotes(""); setExpensePaymentMethod("cash");
+      setExpensesView("history");
     }
     setExpenseSaving(false);
   }
@@ -988,6 +991,7 @@ export default function App() {
       setSaleQuantity("1");
       setSaleNotes("");
       setSaleProductId("__manual__");
+      setSalesView("history");
     }
     setSaleSaving(false);
   }
@@ -1439,7 +1443,7 @@ export default function App() {
       <aside className={mobileMenu?"sidebar sidebar-open":"sidebar"}>
         <div className="side-brand"><div className="side-brand-icon"><Gamepad2/></div><div><b>BeBo <span>PlayStation</span></b><small>MANAGEMENT SYSTEM</small></div></div>
         <div className="side-caption">القائمة الرئيسية</div>
-        <nav>{sections.map(item=>{const Icon=item.icon;return <button key={item.name} className={activeSection===item.name?"nav-item active":"nav-item"} onClick={()=>{setActiveSection(item.name);setMobileMenu(false);}}><Icon size={19}/>{item.name}</button>;})}</nav>
+        <nav>{sections.map(item=>{const Icon=item.icon;return <button key={item.name} className={activeSection===item.name?"nav-item active":"nav-item"} onClick={()=>{setActiveSection(item.name);if(item.name==="المبيعات")setSalesView("history");if(item.name==="المصروفات")setExpensesView("history");setMobileMenu(false);}}><Icon size={19}/>{item.name}</button>;})}</nav>
         <div className="sidebar-bottom"><div className="user-mini"><div className="avatar">{profile.full_name.slice(0,1)}</div><div><b>{profile.full_name}</b><small>{profile.role==="owner"?"المالك":profile.role==="admin"?"الأدمن":"الموظف"}</small></div></div><button className="logout-button" onClick={logout}><LogOut size={17}/> تسجيل الخروج</button></div>
       </aside>
       <section className="dashboard-main">
@@ -1455,7 +1459,7 @@ export default function App() {
             <div className="stat-card"><Wallet/><span>صافي اليوم</span><strong>{dashboardLoading?"...":reportMoney(dashboardStats.net)+" ج"}</strong><small>إيرادات الرومات والمبيعات بعد المصروفات</small></div>
           </div>
           <div className="section-heading"><div><h2>الوصول السريع</h2><p>اختار القسم اللي عايز تشتغل عليه</p></div></div>
-          <div className="quick-grid">{sections.slice(1).map(item=>{const Icon=item.icon;return <button className="quick-card" key={item.name} onClick={()=>setActiveSection(item.name)}><Icon size={23}/><b>{item.name}</b><small>فتح القسم ←</small></button>;})}</div>
+          <div className="quick-grid">{sections.slice(1).map(item=>{const Icon=item.icon;return <button className="quick-card" key={item.name} onClick={()=>{setActiveSection(item.name);if(item.name==="المبيعات")setSalesView("history");if(item.name==="المصروفات")setExpensesView("history");}}><Icon size={23}/><b>{item.name}</b><small>فتح القسم ←</small></button>;})}</div>
         </>:activeSection==="الأجهزة"?<div className="devices-section">
           <div className="devices-intro"><div><h2>إدارة الأجهزة</h2><p>الأجهزة المسجلة — السعر الافتراضي 80 جنيه للساعة، ويمكنك تعديل سعر كل جهاز.</p></div><div className="device-intro-actions"><span>عدد الأجهزة: {devices.length}</span><button type="button" onClick={()=>{setDeviceError("");setNewDeviceName("");setNewDeviceRate("80");setDeviceAddModalOpen(true);}}>＋ إضافة جهاز</button></div></div>
           {deviceError && <div className="device-error" role="alert">{deviceError}</div>}
@@ -1600,17 +1604,46 @@ export default function App() {
             {isOwner ? <><div className="fridge-count-grid">{fridgeItems.map((item:any)=><label key={item.id}>{item.name}<input type="number" min="0" step="1" value={fridgeActualCounts[item.id]??""} onChange={e=>setFridgeActualCounts(old=>({...old,[item.id]:e.target.value}))} placeholder="العدد الفعلي"/></label>)}</div>
             <button className="fridge-save-count" type="button" disabled={fridgeSaving} onClick={saveFridgeStocktake}>{fridgeSaving?"جاري الحفظ...":"حفظ الجرد الفعلي للشهر"}</button></> : <p>عرض الجرد الفعلي متاح للموظفين، أما إدخال الأعداد وحفظها فللمالك فقط.</p>}
           </section>}
-        </div>:activeSection==="المبيعات"?<div className="devices-section sales-section">
-          <div className="devices-intro"><div><h2>تسجيل ومتابعة المبيعات</h2><p>سجل بيع صنف من المنتجات أو أضف عملية بيع بمبلغ يدوي.</p></div><span>{visibleSales.length} عملية {salesMonth ? "في " + salesMonth : "في كل الفترات"}</span></div>
-          {salesError && <div className="device-error" role="alert">{salesError}</div>}
-          <div className="sales-summary-grid">
-            <div className="sales-summary-card"><span>{salesMonth ? "إجمالي مبيعات الشهر" : "إجمالي المبيعات"}</span><strong>{reportMoney(monthSalesTotal)} ج</strong></div>
-            <div className="sales-summary-card"><span>المبيعات النقدية</span><strong>{reportMoney(monthSalesCash)} ج</strong></div>
-            <div className="sales-summary-card"><span>{salesMonth ? "الدفع الإلكتروني للشهر" : "الدفع الإلكتروني"}</span><strong>{reportMoney(monthSalesDigital)} ج</strong></div>
-            <div className="sales-summary-card"><span>عدد العمليات</span><strong>{visibleSales.length}</strong></div>
+        </div>:activeSection==="المبيعات"?<div className="devices-section sales-section ledger-section">
+          <div className="ledger-page-header">
+            <div className="ledger-page-title"><span className="ledger-eyebrow">BEBO FINANCIALS</span><h2>{salesView==="history"?"سجل عمليات البيع":"تسجيل عملية بيع"}</h2><p>{salesView==="history"?"كل عمليات البيع المسجلة بالتفاصيل، مرتبة من الأحدث إلى الأقدم.":"أدخل بيانات العملية واحفظها لتظهر مباشرة في سجل المبيعات."}</p></div>
+            <div className="ledger-page-actions">
+              <button type="button" className={salesView==="history"?"selected":""} onClick={()=>setSalesView("history")}><Receipt size={17}/> سجل المبيعات</button>
+              <button type="button" className={salesView==="new"?"selected primary":""} onClick={()=>setSalesView("new")}>＋ تسجيل عملية بيع</button>
+            </div>
           </div>
-          <form className="sales-entry-panel" onSubmit={addSale}>
-            <div className="sales-panel-title"><h3>تسجيل عملية بيع جديدة</h3><span>تُضاف مباشرة لسجل الإيرادات</span></div>
+          {salesError && <div className="device-error" role="alert">{salesError}</div>}
+          {salesView==="history" ? <>
+            <div className="sales-summary-grid ledger-summary-grid">
+              <div className="sales-summary-card"><span>{salesMonth ? "إجمالي مبيعات الشهر" : "إجمالي المبيعات"}</span><strong>{reportMoney(monthSalesTotal)} ج</strong></div>
+              <div className="sales-summary-card"><span>المبيعات النقدية</span><strong>{reportMoney(monthSalesCash)} ج</strong></div>
+              <div className="sales-summary-card"><span>{salesMonth ? "الدفع الإلكتروني للشهر" : "الدفع الإلكتروني"}</span><strong>{reportMoney(monthSalesDigital)} ج</strong></div>
+              <div className="sales-summary-card"><span>عدد العمليات</span><strong>{visibleSales.length}</strong></div>
+            </div>
+            <section className="sales-history-panel ledger-history-panel">
+              <div className="ledger-history-toolbar">
+                <div><h3>كل عمليات البيع</h3><p>{visibleSales.length} عملية {salesMonth?"في الشهر المحدد":"من كل الفترات"}</p></div>
+                <div className="ledger-filters"><label>الشهر <input type="month" value={salesMonth} onChange={e=>setSalesMonth(e.target.value)}/></label>{salesMonth&&<button type="button" className="sales-show-all" onClick={()=>setSalesMonth("")}>عرض كل الفترات</button>}</div>
+              </div>
+              {salesLoading?<div className="devices-loading">جاري تحميل المبيعات...</div>:visibleSales.length===0?<div className="ledger-empty-state"><span>🧾</span><strong>{salesMonth?"مفيش عمليات بيع في الشهر ده":"لسه مفيش عمليات بيع مسجلة"}</strong><p>أول عملية بيع هتظهر هنا بكل تفاصيلها.</p><button type="button" onClick={()=>setSalesView("new")}>＋ تسجيل عملية بيع</button></div>:<div className="ledger-record-list">
+                {visibleSales.map((sale:any)=><article className="ledger-record-card" key={sale.id}>
+                  <div className="ledger-record-head">
+                    <div className="ledger-record-name"><span className="ledger-record-icon sale-icon">↗</span><div><h4>{sale.product_name||"بيع"}</h4><small>{new Date(sale.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</small></div></div>
+                    <div className="ledger-record-total"><small>إجمالي العملية</small><strong>{reportMoney(Number(sale.total_amount||Number(sale.unit_price||0)*Number(sale.quantity||0)))} ج</strong></div>
+                  </div>
+                  <div className="ledger-record-details">
+                    <div><small>الكمية</small><strong>{sale.quantity}</strong></div>
+                    <div><small>سعر الوحدة</small><strong>{reportMoney(Number(sale.unit_price||0))} ج</strong></div>
+                    <div><small>طريقة الدفع</small><strong><span className={"ledger-payment-badge "+(sale.payment_method||"cash")}>{sale.payment_method==="cash"?"نقدي":sale.payment_method==="card"?"فيزا / بطاقة":"إنستا باي"}</span></strong></div>
+                    <div><small>التصنيف</small><strong>{sale.category||"—"}</strong></div>
+                  </div>
+                  {sale.notes&&<div className="ledger-record-notes"><b>ملاحظات:</b> {sale.notes}</div>}
+                  {isOwner&&<div className="ledger-record-actions"><button type="button" onClick={()=>editSale(sale)}>تعديل العملية</button><button type="button" className="danger" onClick={()=>deleteSale(sale)}>حذف العملية</button></div>}
+                </article>)}
+              </div>}
+            </section>
+          </> : <form className="sales-entry-panel ledger-entry-page" onSubmit={addSale}>
+            <div className="sales-panel-title"><div><h3>بيانات عملية البيع</h3><span>التاريخ والوقت بيتسجلوا تلقائيًا</span></div><button type="button" className="ledger-back-button" onClick={()=>setSalesView("history")}>← رجوع للسجل</button></div>
             <div className="sales-form-grid">
               <label>الصنف
                 <select value={saleProductId} onChange={e=>setSaleProductId(e.target.value)}>
@@ -1619,55 +1652,54 @@ export default function App() {
                 </select>
               </label>
               {saleProductId==="__manual__" ? <>
-                <label>اسم البيع
-                  <input value={saleManualName} onChange={e=>setSaleManualName(e.target.value)} placeholder="مثال: بيع كارت شحن" required/>
-                </label>
-                <label>المبلغ بالجنيه
-                  <input type="number" min="0.01" step="0.01" value={saleManualAmount} onChange={e=>setSaleManualAmount(e.target.value)} placeholder="0.00" required/>
-                </label>
-              </> : <label>سعر الوحدة
-                <input value={saleProducts.find(p=>p.id===saleProductId)?Number(saleProducts.find(p=>p.id===saleProductId).price).toFixed(2)+" جنيه":"—"} readOnly/>
-              </label>}
-              <label>الكمية
-                <input type="number" min="1" step="1" value={saleQuantity} onChange={e=>setSaleQuantity(e.target.value)} required/>
-              </label>
-              <label>طريقة الدفع
-                <select value={salePaymentMethod} onChange={e=>setSalePaymentMethod(e.target.value as "cash"|"card"|"instapay")}>
-                  <option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option>
-                </select>
-              </label>
-              <label className="sales-notes-field">ملاحظات (اختياري)
-                <input value={saleNotes} onChange={e=>setSaleNotes(e.target.value)} placeholder="أي تفاصيل إضافية"/>
-              </label>
+                <label>اسم البيع<input value={saleManualName} onChange={e=>setSaleManualName(e.target.value)} placeholder="مثال: بيع كارت شحن" required/></label>
+                <label>المبلغ بالجنيه<input type="number" min="0.01" step="0.01" value={saleManualAmount} onChange={e=>setSaleManualAmount(e.target.value)} placeholder="0.00" required/></label>
+              </> : <label>سعر الوحدة<input value={saleProducts.find(p=>p.id===saleProductId)?Number(saleProducts.find(p=>p.id===saleProductId).price).toFixed(2)+" جنيه":"—"} readOnly/></label>}
+              <label>الكمية<input type="number" min="1" step="1" value={saleQuantity} onChange={e=>setSaleQuantity(e.target.value)} required/></label>
+              <label>طريقة الدفع<select value={salePaymentMethod} onChange={e=>setSalePaymentMethod(e.target.value as "cash"|"card"|"instapay")}><option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option></select></label>
+              <label className="sales-notes-field">ملاحظات (اختياري)<input value={saleNotes} onChange={e=>setSaleNotes(e.target.value)} placeholder="أي تفاصيل إضافية"/></label>
             </div>
-            <div className="sales-form-footer">
-              <strong>الإجمالي: {((saleProductId==="__manual__"?Number(saleManualAmount)||0:Number(saleProducts.find(p=>p.id===saleProductId)?.price)||0)*(Number(saleQuantity)||0)).toFixed(2)} جنيه</strong>
-              <button type="submit" disabled={saleSaving}>{saleSaving?"جاري الحفظ...":"حفظ عملية البيع"}</button>
+            <div className="sales-form-footer"><strong>الإجمالي: {((saleProductId==="__manual__"?Number(saleManualAmount)||0:Number(saleProducts.find(p=>p.id===saleProductId)?.price)||0)*(Number(saleQuantity)||0)).toFixed(2)} جنيه</strong><button type="submit" disabled={saleSaving}>{saleSaving?"جاري الحفظ...":"حفظ عملية البيع"}</button></div>
+            {saleProducts.length===0&&<small className="sales-hint">لا توجد منتجات مسجلة حاليًا؛ تقدر تسجل البيع بالمبلغ اليدوي.</small>}
+          </form>}
+        </div>:activeSection==="المصروفات"?<div className="devices-section sales-section ledger-section">
+          <div className="ledger-page-header">
+            <div className="ledger-page-title"><span className="ledger-eyebrow">BEBO FINANCIALS</span><h2>{expensesView==="history"?"سجل المصروفات":"تسجيل مصروف جديد"}</h2><p>{expensesView==="history"?"كل المصروفات المسجلة بالتفاصيل، مرتبة من الأحدث إلى الأقدم.":"أدخل بيانات المصروف واحفظه ليظهر مباشرة في سجل المصروفات."}</p></div>
+            <div className="ledger-page-actions">
+              <button type="button" className={expensesView==="history"?"selected":""} onClick={()=>setExpensesView("history")}><Receipt size={17}/> سجل المصروفات</button>
+              <button type="button" className={expensesView==="new"?"selected primary":""} onClick={()=>setExpensesView("new")}>＋ تسجيل مصروف</button>
             </div>
-            {saleProducts.length===0 && <small className="sales-hint">لا توجد منتجات مسجلة حاليًا؛ تقدر تسجل البيع بالمبلغ اليدوي.</small>}
-          </form>
-          <section className="sales-history-panel">
-            <div className="sales-panel-title"><h3>سجل عمليات البيع</h3><label className="sales-month-filter">اختيار شهر (اختياري) <input type="month" value={salesMonth} onChange={e=>setSalesMonth(e.target.value)}/></label>{salesMonth&&<button type="button" className="sales-show-all" onClick={()=>setSalesMonth("")}>عرض كل الفترات</button>}<span>{visibleSales.length} عملية {salesMonth ? "في الشهر المحدد" : "في كل الفترات"}</span></div>
-            {salesLoading?<div className="devices-loading">جاري تحميل المبيعات...</div>:visibleSales.length===0?<div className="devices-loading">{salesMonth?"مفيش عمليات بيع مسجلة في الشهر ده.":"مفيش عمليات بيع مسجلة حتى الآن."}</div>:<div className="sales-table-wrap"><table className="sales-table">
-              <thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الدفع</th><th>التاريخ</th>{isOwner&&<th>إجراءات</th>}</tr></thead>
-              <tbody>{visibleSales.map(sale=><tr key={sale.id}>
-                <td>{sale.product_name}</td><td>{sale.quantity}</td><td>{Number(sale.unit_price).toFixed(2)} ج</td><td className="sales-total-cell">{Number(sale.total_amount||Number(sale.unit_price)*Number(sale.quantity)).toFixed(2)} ج</td>
-                <td>{sale.payment_method==="cash"?"نقدي":sale.payment_method==="card"?"بطاقة":"إنستا باي"}</td>
-                <td>{new Date(sale.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td>
-                {isOwner&&<td><button type="button" onClick={()=>editSale(sale)}>تعديل</button> <button type="button" onClick={()=>deleteSale(sale)}>حذف</button></td>}
-              </tr>)}</tbody>
-            </table></div>}
-          </section>
-        </div>:activeSection==="المصروفات"?<div className="devices-section sales-section">
-          <div className="devices-intro"><div><h2>تسجيل ومتابعة المصروفات</h2><p>سجل أي مبلغ خارج من المكان، وتابع مصروفات اليوم والشهر.</p></div><span>{visibleExpenses.length} عملية {expensesMonth ? "في " + expensesMonth : "في كل الفترات"}</span></div>
-          {expensesError && <div className="device-error" role="alert">{expensesError}</div>}
-          <div className="sales-summary-grid">
-            <div className="sales-summary-card"><span>{expensesMonth ? "إجمالي مصروفات الشهر" : "إجمالي المصروفات"}</span><strong>{reportMoney(monthExpensesTotal)} ج</strong></div>
-            <div className="sales-summary-card"><span>المصروفات النقدية</span><strong>{reportMoney(monthExpensesCash)} ج</strong></div>
-            <div className="sales-summary-card"><span>عدد العمليات</span><strong>{visibleExpenses.length}</strong></div>
           </div>
-          <form className="sales-entry-panel" onSubmit={addExpense}>
-            <div className="sales-panel-title"><h3>تسجيل مصروف جديد</h3><span>التاريخ والوقت بيتسجلوا تلقائيًا</span></div>
+          {expensesError && <div className="device-error" role="alert">{expensesError}</div>}
+          {expensesView==="history" ? <>
+            <div className="sales-summary-grid ledger-summary-grid">
+              <div className="sales-summary-card"><span>{expensesMonth?"إجمالي مصروفات الشهر":"إجمالي المصروفات"}</span><strong>{reportMoney(monthExpensesTotal)} ج</strong></div>
+              <div className="sales-summary-card"><span>المصروفات النقدية</span><strong>{reportMoney(monthExpensesCash)} ج</strong></div>
+              <div className="sales-summary-card"><span>عدد العمليات</span><strong>{visibleExpenses.length}</strong></div>
+            </div>
+            <section className="sales-history-panel ledger-history-panel">
+              <div className="ledger-history-toolbar">
+                <div><h3>كل المصروفات</h3><p>{visibleExpenses.length} عملية {expensesMonth?"في الشهر المحدد":"من كل الفترات"}</p></div>
+                <div className="ledger-filters"><label>الشهر <input type="month" value={expensesMonth} onChange={e=>setExpensesMonth(e.target.value)}/></label>{expensesMonth&&<button type="button" className="sales-show-all" onClick={()=>setExpensesMonth("")}>عرض كل الفترات</button>}</div>
+              </div>
+              {expensesLoading?<div className="devices-loading">جاري تحميل المصروفات...</div>:visibleExpenses.length===0?<div className="ledger-empty-state"><span>📒</span><strong>{expensesMonth?"مفيش مصروفات في الشهر ده":"لسه مفيش مصروفات مسجلة"}</strong><p>أي مصروف جديد هتلاقي تفاصيله هنا.</p><button type="button" onClick={()=>setExpensesView("new")}>＋ تسجيل مصروف</button></div>:<div className="ledger-record-list">
+                {visibleExpenses.map((item:any)=><article className="ledger-record-card expense-record" key={item.id}>
+                  <div className="ledger-record-head">
+                    <div className="ledger-record-name"><span className="ledger-record-icon expense-icon">↙</span><div><h4>{item.title||"مصروف"}</h4><small>{new Date(item.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</small></div></div>
+                    <div className="ledger-record-total expense-total"><small>قيمة المصروف</small><strong>{reportMoney(Number(item.amount||0))} ج</strong></div>
+                  </div>
+                  <div className="ledger-record-details">
+                    <div><small>نوع المصروف</small><strong>{item.category||"—"}</strong></div>
+                    <div><small>طريقة الدفع</small><strong><span className={"ledger-payment-badge "+(item.payment_method||"cash")}>{item.payment_method==="cash"?"نقدي":item.payment_method==="card"?"فيزا / بطاقة":"إنستا باي"}</span></strong></div>
+                    <div><small>رقم العملية</small><strong className="ledger-id-value">{String(item.id).slice(0,8).toUpperCase()}</strong></div>
+                  </div>
+                  {item.notes&&<div className="ledger-record-notes"><b>ملاحظات:</b> {item.notes}</div>}
+                  {isOwner&&<div className="ledger-record-actions"><button type="button" onClick={()=>editExpense(item)}>تعديل المصروف</button><button type="button" className="danger" onClick={()=>deleteExpense(item)}>حذف المصروف</button></div>}
+                </article>)}
+              </div>}
+            </section>
+          </> : <form className="sales-entry-panel ledger-entry-page" onSubmit={addExpense}>
+            <div className="sales-panel-title"><div><h3>بيانات المصروف</h3><span>التاريخ والوقت بيتسجلوا تلقائيًا</span></div><button type="button" className="ledger-back-button" onClick={()=>setExpensesView("history")}>← رجوع للسجل</button></div>
             <div className="sales-form-grid">
               <label>اسم المصروف<input value={expenseTitle} onChange={e=>setExpenseTitle(e.target.value)} placeholder="مثال: شراء مشروبات أو كهرباء" required/></label>
               <label>نوع المصروف<select value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)}><option>مشتريات</option><option>كهرباء</option><option>إيجار</option><option>إنترنت</option><option>صيانة</option><option>رواتب</option><option>نظافة</option><option>أخرى</option></select></label>
@@ -1676,15 +1708,7 @@ export default function App() {
               <label className="sales-notes-field">ملاحظات (اختياري)<input value={expenseNotes} onChange={e=>setExpenseNotes(e.target.value)} placeholder="أي تفاصيل إضافية"/></label>
             </div>
             <div className="sales-form-footer"><strong>المبلغ: {(Number(expenseAmount)||0).toFixed(2)} جنيه</strong><button type="submit" disabled={expenseSaving}>{expenseSaving?"جاري الحفظ...":"حفظ المصروف"}</button></div>
-          </form>
-          <section className="sales-history-panel">
-            <div className="sales-panel-title"><h3>سجل المصروفات</h3><label className="sales-month-filter">اختيار شهر (اختياري) <input type="month" value={expensesMonth} onChange={e=>setExpensesMonth(e.target.value)}/></label>{expensesMonth&&<button type="button" className="sales-show-all" onClick={()=>setExpensesMonth("")}>عرض كل الفترات</button>}<span>{visibleExpenses.length} عملية {expensesMonth ? "في الشهر المحدد" : "في كل الفترات"}</span></div>
-            {expensesLoading?<div className="devices-loading">جاري تحميل المصروفات...</div>:visibleExpenses.length===0?<div className="devices-loading">{expensesMonth?"مفيش مصروفات مسجلة في الشهر ده.":"مفيش مصروفات مسجلة حتى الآن."}</div>:<div className="sales-table-wrap"><table className="sales-table">
-              <thead><tr><th>المصروف</th><th>النوع</th><th>المبلغ</th><th>الدفع</th><th>التاريخ</th><th>ملاحظات</th>{isOwner&&<th>إجراءات</th>}</tr></thead>
-              <tbody>{visibleExpenses.map((x:any)=><tr key={x.id}><td>{x.title}</td><td>{x.category}</td><td className="sales-total-cell">{Number(x.amount).toFixed(2)} ج</td><td>{x.payment_method==="cash"?"نقدي":x.payment_method==="card"?"بطاقة":"إنستا باي"}</td><td>{new Date(x.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{x.notes||"—"}</td>{isOwner&&<td><button type="button" onClick={()=>editExpense(x)}>تعديل</button> <button type="button" onClick={()=>deleteExpense(x)}>حذف</button></td>}</tr>)}</tbody>
-            </table></div>}
-          </section>
-
+          </form>}
         </div>:activeSection==="الخزنة والتقارير"?<div className="devices-section sales-section cash-report-section">
           <div className="devices-intro"><div><h2>الخزنة والتقارير</h2><p>ملخص الإيرادات والمصروفات ورصيد النقدية المتوقع حسب اليوم.</p></div></div>
           <div className="fridge-toolbar">
