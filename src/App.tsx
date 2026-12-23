@@ -1318,6 +1318,24 @@ export default function App() {
       setFridgeError("اختار الصنف واكتب كمية صحيحة أكبر من صفر."); return;
     }
     setFridgeSaving(true); setFridgeError("");
+    if (isDesktopNetworkOffline()) {
+      try {
+        const actorId=await getDesktopActorUserId();
+        if(!actorId) throw new Error("جلسة الدخول غير متاحة.");
+        const row={
+          id:newLocalUUID(),item_id:fridgeMovementItemId,movement_type:"addition",quantity,
+          period_month:fridgeMonth+"-01",source_table:null,source_id:null,notes:null,
+          created_by:actorId,created_at:new Date().toISOString()
+        };
+        await queueDesktopOfflineChange("fridge_stock_movements","insert",row);
+        setFridgeMovements(old=>[...old,row].sort((a,b)=>a.created_at.localeCompare(b.created_at)));
+        setFridgeMovementQuantity("1");
+      } catch(offlineError) {
+        setFridgeError(offlineError instanceof Error?offlineError.message:"تعذر حفظ الحركة محليًا.");
+      }
+      setFridgeSaving(false);
+      return;
+    }
     const {data:userData}=await supabase.auth.getUser();
     const {data,error}=await supabase.from("fridge_stock_movements").insert({
       item_id:fridgeMovementItemId, movement_type:"addition", quantity,
@@ -1340,8 +1358,49 @@ export default function App() {
     const invalid = fridgeItems.find(item=>!Number.isInteger(Number(fridgeActualCounts[item.id])) || Number(fridgeActualCounts[item.id])<0);
     if (invalid) { setFridgeError("العدد الفعلي لازم يكون رقم صحيح من صفر أو أكثر."); return; }
     setFridgeSaving(true); setFridgeError("");
-    const {data:userData}=await supabase.auth.getUser();
     const period=fridgeMonth+"-01";
+    if (isDesktopNetworkOffline()) {
+      try {
+        const actorId=await getDesktopActorUserId();
+        if(!actorId) throw new Error("جلسة الدخول غير متاحة.");
+        const [cachedHeaders,cachedDetails]=await Promise.all([
+          readLocalTableSnapshot<any>("fridge_stocktakes"),
+          readLocalTableSnapshot<any>("fridge_stocktake_items")
+        ]);
+        const existingHeader=cachedHeaders.find((x:any)=>x.period_month===period);
+        const headerId=existingHeader?.id || newLocalUUID();
+        const countedAt=new Date().toISOString();
+        const headerRow=existingHeader
+          ? {id:headerId,counted_at:countedAt}
+          : {id:headerId,period_month:period,counted_at:countedAt,created_by:actorId};
+        const existingByItem=new Map(cachedDetails
+          .filter((x:any)=>x.stocktake_id===headerId)
+          .map((x:any)=>[x.item_id,x]));
+        const detailRows=fridgeItems.map(item=>{
+          const movements=fridgeMovements.filter(x=>x.item_id===item.id);
+          const expected=movements.reduce((sum:number,m:any)=>sum+
+            (m.movement_type==="opening"||m.movement_type==="addition"||m.movement_type==="sale_return"||m.movement_type==="room_return"||m.movement_type==="account_return"?Number(m.quantity):-Number(m.quantity)),0);
+          const old:any=existingByItem.get(item.id);
+          return old
+            ? {id:old.id,stocktake_id:headerId,item_id:item.id,expected_quantity:expected,actual_quantity:Number(fridgeActualCounts[item.id]),__operation:"update"}
+            : {id:newLocalUUID(),stocktake_id:headerId,item_id:item.id,expected_quantity:expected,actual_quantity:Number(fridgeActualCounts[item.id]),__operation:"insert"};
+        });
+        const changes:any[]=[{
+          table:"fridge_stocktakes",operation:existingHeader?"update":"insert",payload:headerRow
+        },...detailRows.map(row=>({
+          table:"fridge_stocktake_items",operation:row.__operation,payload:(()=>{const {__operation,...payload}=row;return payload;})()
+        }))];
+        await queueDesktopOfflineBatch(changes);
+        const cleanDetails=detailRows.map(row=>{const {__operation,...payload}=row;return payload;});
+        setFridgeStocktakeItems(cleanDetails);
+        setFridgeError("");
+      } catch(offlineError) {
+        setFridgeError(offlineError instanceof Error?offlineError.message:"تعذر حفظ الجرد محليًا.");
+      }
+      setFridgeSaving(false);
+      return;
+    }
+    const {data:userData}=await supabase.auth.getUser();
     const {data:header,error:headerError}=await supabase.from("fridge_stocktakes").upsert({
       period_month:period, counted_at:new Date().toISOString(), created_by:userData.user?.id
     },{onConflict:"period_month"}).select("id").single();
