@@ -427,7 +427,10 @@ export async function saveLocalTableSnapshot(table: string, rows: Array<Record<s
       device_sessions_archive: ["device_sessions","session_orders"],
       session_orders_archive: ["device_sessions","session_orders"],
       drink_accounts_archive: ["drink_accounts","drink_account_orders"],
-      drink_account_orders_archive: ["drink_accounts","drink_account_orders"]
+      drink_account_orders_archive: ["drink_accounts","drink_account_orders"],
+      // Sale/order triggers create these movements on the server. Keep our
+      // predicted local movement mirror until the parent transaction syncs.
+      fridge_stock_movements: ["sales","session_orders","drink_account_orders","fridge_stock_movements"]
     };
     const dependencies = archiveDependencies[table] || [];
     if (dependencies.length) {
