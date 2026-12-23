@@ -2300,51 +2300,59 @@ export default function App() {
     }
     setManualAdditionSaving(true); setDeviceError(""); setDrinkAccountError("");
     try {
-      const actorId = isDesktopNetworkOffline()
-        ? await getDesktopActorUserId()
-        : (await supabase.auth.getUser()).data.user?.id;
-      if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
+      const actorId=await getDesktopActorUserId();
+      if(!actorId)throw new Error("جلسة الدخول غير متاحة.");
       if(manualAdditionTarget.kind==="device") {
         const session=activeSessions[manualAdditionTarget.id];
-        if(!session) throw new Error("session_missing");
-        if (isDesktopNetworkOffline()) {
-          const row = {
-            id:newLocalUUID(),session_id:session.id,menu_item_id:null,item_name_ar:name,
-            unit_price:price,quantity:manualAdditionQuantity,created_by:actorId,created_at:new Date().toISOString()
-          };
+        if(!session)throw new Error("session_missing");
+        const row={
+          id:newLocalUUID(),session_id:session.id,menu_item_id:null,item_name_ar:name,
+          unit_price:price,quantity:manualAdditionQuantity,created_by:actorId,created_at:new Date().toISOString()
+        };
+        if(isDesktopNetworkOffline()){
           await queueDesktopOfflineChange("session_orders","insert",row);
-          setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),row]}));
-        } else {
-          const {data,error}=await supabase.from("session_orders").insert({
-            session_id:session.id,menu_item_id:null,item_name_ar:name,
-            unit_price:price,quantity:manualAdditionQuantity,created_by:actorId
-          }).select("*").single();
-          if(error) throw error;
-          setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),data]}));
+        }else{
+          const {data,error}=await supabase.from("session_orders").insert(row).select("*").single();
+          if(error){
+            if(isDesktopConnectivityError(error)){
+              setDesktopCloudUnavailable(true);
+              await queueDesktopOfflineChange("session_orders","insert",row);
+            }else throw error;
+          }else{
+            setDesktopCloudUnavailable(false);
+            try{await upsertLocalCacheRows("session_orders",[data]);}
+            catch(cacheError){console.warn("BeBo manual room order cache failed",cacheError);}
+          }
         }
+        setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),row]}));
       } else {
         const type=manualAdditionTarget.type;
         const account=await ensureDrinkAccount(type);
-        if (isDesktopNetworkOffline()) {
-          const row = {
-            id:newLocalUUID(),account_id:account.id,item_name:name,quantity:manualAdditionQuantity,
-            unit_price:price,note:null,created_by:actorId,created_at:new Date().toISOString()
-          };
+        const row={
+          id:newLocalUUID(),account_id:account.id,item_name:name,quantity:manualAdditionQuantity,
+          unit_price:price,note:null,created_by:actorId,created_at:new Date().toISOString()
+        };
+        if(isDesktopNetworkOffline()){
           await queueDesktopOfflineChange("drink_account_orders","insert",row);
-          setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),row]}));
-        } else {
-          const {data,error}=await supabase.from("drink_account_orders").insert({
-            account_id:account.id,item_name:name,quantity:manualAdditionQuantity,
-            unit_price:price,note:null,created_by:actorId
-          }).select("*").single();
-          if(error) throw error;
-          setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),data]}));
+        }else{
+          const {data,error}=await supabase.from("drink_account_orders").insert(row).select("*").single();
+          if(error){
+            if(isDesktopConnectivityError(error)){
+              setDesktopCloudUnavailable(true);
+              await queueDesktopOfflineChange("drink_account_orders","insert",row);
+            }else throw error;
+          }else{
+            setDesktopCloudUnavailable(false);
+            try{await upsertLocalCacheRows("drink_account_orders",[data]);}
+            catch(cacheError){console.warn("BeBo manual drink-account cache failed",cacheError);}
+          }
         }
+        setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),row]}));
       }
-      setManualAdditionTarget(null); setManualAdditionName(""); setManualAdditionPrice(""); setManualAdditionQuantity(1);
-    } catch {
-      const message="تعذر حفظ الإضافة. راجع الاتصال وحاول مرة أخرى.";
-      if(manualAdditionTarget.kind==="device") setDeviceError(message); else setDrinkAccountError(message);
+      setManualAdditionTarget(null);setManualAdditionName("");setManualAdditionPrice("");setManualAdditionQuantity(1);
+    } catch(error) {
+      const message=error instanceof Error?error.message:"تعذر حفظ الإضافة. راجع الاتصال وحاول مرة أخرى.";
+      if(manualAdditionTarget.kind==="device")setDeviceError(message);else setDrinkAccountError(message);
     } finally { setManualAdditionSaving(false); }
   }
 
