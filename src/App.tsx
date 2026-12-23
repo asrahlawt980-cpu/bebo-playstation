@@ -189,7 +189,17 @@ export default function App() {
 
   async function getDesktopActorUserId(): Promise<string | null> {
     const { data } = await supabase.auth.getSession();
-    return data.session?.user?.id || null;
+    const authenticatedId = data.session?.user?.id;
+    if (authenticatedId) return authenticatedId;
+    if (isDesktopNetworkOffline()) {
+      const cachedId = localStorage.getItem("bebo_actor_user_id");
+      const checkedAt = Number(localStorage.getItem("bebo_profile_checked_at") || 0);
+      const hasVerifiedOfflineLease = cachedId && checkedAt > 0 &&
+        Date.now()-checkedAt <= 12*60*60*1000 &&
+        Boolean(localStorage.getItem("bebo_profile"));
+      if (hasVerifiedOfflineLease) return cachedId;
+    }
+    return null;
   }
 
   function isDesktopNetworkOffline(): boolean {
@@ -339,6 +349,8 @@ export default function App() {
           setProfile(safeProfile);
           localStorage.setItem("bebo_profile", JSON.stringify(safeProfile));
           localStorage.setItem("bebo_profile_checked_at", String(Date.now()));
+      localStorage.setItem("bebo_actor_user_id", data.session.user.id);
+          localStorage.setItem("bebo_actor_user_id", session.user.id);
         }
       } catch {
         const cachedProfile = (() => {
@@ -346,11 +358,13 @@ export default function App() {
           catch { return null; }
         })();
         const checkedAt = Number(localStorage.getItem("bebo_profile_checked_at") || 0);
-        const sessionStillValid = Number(restoredSession?.expires_at || 0) > Math.floor(Date.now()/1000);
+        const cachedActorId = localStorage.getItem("bebo_actor_user_id");
         const recentlyVerified = checkedAt > 0 && Date.now()-checkedAt <= 12*60*60*1000;
+        const sessionIdentityMatches = !restoredSession?.user?.id ||
+          !cachedActorId || restoredSession.user.id === cachedActorId;
         const canUseOfflineProfile = isTauriDesktop() &&
           typeof navigator !== "undefined" && navigator.onLine === false &&
-          sessionStillValid && recentlyVerified &&
+          Boolean(cachedActorId) && recentlyVerified && sessionIdentityMatches &&
           cachedProfile && typeof cachedProfile.full_name === "string" &&
           ["owner","admin","employee"].includes(cachedProfile.role);
 
@@ -2108,6 +2122,7 @@ export default function App() {
     await supabase.auth.signOut();
     localStorage.removeItem("bebo_profile");
     localStorage.removeItem("bebo_profile_checked_at");
+    localStorage.removeItem("bebo_actor_user_id");
     localStorage.removeItem("bebo_active_section");
     setProfile(null);
     setUsername("");
