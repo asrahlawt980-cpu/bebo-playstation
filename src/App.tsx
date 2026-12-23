@@ -1304,25 +1304,45 @@ export default function App() {
       return;
     }
     setDrinkAccountSaving(true);setDrinkAccountError("");setDrinkAccountNotice("");
-    const closedAt = new Date().toISOString();
-    let closeError: any = null;
-    if (isDesktopNetworkOffline()) {
-      try {
-        const archivedAccount={...account,closed_at:closedAt};
-        const archivedOrders=(drinkAccountOrders[type]||[]).map((order:any)=>({
-          table:"drink_account_orders_archive" as const,operation:"insert" as const,payload:order
-        }));
-        await queueDesktopOfflineChange("drink_accounts","update",{id:account.id,closed_at:closedAt},[
-          {table:"drink_accounts_archive",operation:"insert",payload:archivedAccount},
-          ...archivedOrders
-        ]);
-      } catch (error) { closeError = error; }
-    } else {
-      const {error}=await supabase.from("drink_accounts").update({closed_at:closedAt}).eq("id",account.id).is("closed_at",null);
-      closeError = error;
+    const closedAt=new Date().toISOString();
+    const operationId=newLocalUUID();
+    const patch={id:account.id,closed_at:closedAt};
+    const archivedAccount={...account,closed_at:closedAt};
+    const archivedOrders=(drinkAccountOrders[type]||[]).map((order:any)=>({
+      table:"drink_account_orders_archive" as const,operation:"insert" as const,payload:order
+    }));
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("drink_accounts","update",patch,[
+        {table:"drink_accounts_archive",operation:"insert",payload:archivedAccount},
+        ...archivedOrders
+      ],operationId);
+    };
+    let closeError:any=null;
+    if(isDesktopNetworkOffline()){
+      try{await applyLocal();}catch(error){closeError=error;}
+    }else{
+      const {error}=await supabase.rpc("apply_desktop_change",{
+        p_operation_id:operationId,p_table:"drink_accounts",p_operation:"update",p_payload:patch
+      });
+      if(error){
+        if(isDesktopConnectivityError(error)){
+          setDesktopCloudUnavailable(true);
+          try{await applyLocal();}catch(queueError){closeError=queueError;}
+        }else closeError=error;
+      }else{
+        setDesktopCloudUnavailable(false);
+        try{
+          await Promise.all([
+            upsertLocalCacheRows("drink_accounts_archive",[archivedAccount]),
+            ...(drinkAccountOrders[type]||[]).length
+              ?[upsertLocalCacheRows("drink_account_orders_archive",drinkAccountOrders[type]||[])]
+              :[]
+          ]);
+        }catch(cacheError){console.warn("BeBo drink account archive cache failed",cacheError);}
+      }
     }
     if(closeError) {
-      setDrinkAccountError("تعذر إغلاق الحساب. الطلبات محفوظة كما هي، حاول مرة أخرى.");
+      setDrinkAccountError(closeError instanceof Error?closeError.message:"تعذر إغلاق الحساب. الطلبات محفوظة كما هي، حاول مرة أخرى.");
     } else {
       setDrinkAccounts(old=>({...old,[type]:null}));
       setDrinkAccountOrders(old=>({...old,[type]:[]}));
