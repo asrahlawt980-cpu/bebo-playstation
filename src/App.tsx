@@ -37,6 +37,8 @@ export default function App() {
   const [sessionMode, setSessionMode] = useState<Record<string,"open"|"timed">>({});
   const [sessionMinutes, setSessionMinutes] = useState<Record<string,string>>({});
   const [sessionConvertMinutes, setSessionConvertMinutes] = useState<Record<string,string>>({});
+  const [durationModalDeviceId, setDurationModalDeviceId] = useState<string | null>(null);
+  const [durationChoice, setDurationChoice] = useState(60);
   const [clockNow, setClockNow] = useState(Date.now());
   const [menuItems, setMenuItems] = useState<{id:string;category_ar:string;name_ar:string;price:number;is_active:boolean}[]>([]);
   const [activeSessions, setActiveSessions] = useState<Record<string,any>>({});
@@ -1111,7 +1113,7 @@ export default function App() {
             <h3>{device.name}</h3><p>سعر الساعة</p>
             <div className="device-price-edit"><input type="text" inputMode="decimal" value={devicePrices[device.id]??String(device.hourly_rate)} onChange={e=>setDevicePrices(old=>({...old,[device.id]:e.target.value}))}/><b>جنيه</b><button disabled={savingDevice===device.id} onClick={()=>saveDevice(device.id)}>{savingDevice===device.id?"حفظ...":"حفظ السعر"}</button></div>
             {device.status==="busy" && device.session_started_at ? <div className="session-live"><strong>{device.session_mode==="timed"?"جلسة بوقت محدد":"جلسة مفتوحة"}</strong><span>الوقت: {(()=>{const session=activeSessions[device.id];const at=pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow;const elapsed=session?getElapsedSessionMs(session,at):Math.max(0,at-new Date(device.session_started_at).getTime());const seconds=Math.floor(elapsed/1000);return [Math.floor(seconds/3600),Math.floor((seconds%3600)/60),seconds%60].map(n=>String(n).padStart(2,"0")).join(":");})()}</span><span>حساب اللعب الحالي: {((activeSessions[device.id]?.hourly_rate??device.hourly_rate)*Math.max(1,getElapsedSessionMs(activeSessions[device.id],pendingInvoice?.deviceId===device.id?new Date(pendingInvoice.endedAt).getTime():clockNow)/3600000)).toFixed(2)} جنيه</span>{activeSessions[device.id]?.paused_at ? <span className="time-left">التايم متوقف مؤقتًا — التكلفة متوقفة</span> : device.session_mode==="timed" && device.session_end_at && <span className={clockNow>=new Date(device.session_end_at).getTime()?"time-expired":"time-left"}>{clockNow>=new Date(device.session_end_at).getTime()?"انتهى الوقت":"متبقي "+formatRemaining(device.session_end_at)}</span>}
-              {activeSessions[device.id] && <div className="session-start"><div className="session-convert-row"><label>تحويل إلى وقت محدد / تعديل المدة (بالدقائق)<input type="number" min="1" max="1440" value={sessionConvertMinutes[device.id]??String(activeSessions[device.id].planned_duration_minutes||60)} onChange={e=>setSessionConvertMinutes(old=>({...old,[device.id]:e.target.value}))}/></label><button type="button" onClick={()=>convertSessionToTimed(device)}>تطبيق المدة</button></div><button type="button" className="start-session" onClick={()=>activeSessions[device.id].paused_at?resumeDeviceSession(device):pauseDeviceSession(device)}>{activeSessions[device.id].paused_at?"▶ استكمال التايم":"⏸ إيقاف مؤقت"}</button></div>}
+              {activeSessions[device.id] && <div className="session-start"><button type="button" className="duration-open-button" onClick={()=>{setDurationChoice(Number(activeSessions[device.id].planned_duration_minutes||60));setDurationModalDeviceId(device.id);}}>◷ تحويل المدة / تعديلها</button><button type="button" className="start-session" onClick={()=>activeSessions[device.id].paused_at?resumeDeviceSession(device):pauseDeviceSession(device)}>{activeSessions[device.id].paused_at?"▶ استكمال التايم":"⏸ إيقاف مؤقت"}</button></div>}
               {activeSessions[device.id] && <div className="room-orders"><b>طلبات الروم</b>{(sessionOrders[activeSessions[device.id].id]||[]).map((order:any)=><div className="room-order" key={order.id}><span>{order.item_name_ar} × {order.quantity}</span><strong>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} ج</strong>{isOwner && <button type="button" onClick={()=>removeDrink(activeSessions[device.id].id,order.id)}>×</button>}</div>)}
               <div className="drink-add"><button type="button" onClick={()=>{setSelectedDrinks(old=>({...old,[device.id]:""}));setDrinkQuantity("1");setDrinkModalDeviceId(device.id);}}>＋ إضافة مشروب للروم</button></div>
               <div className="room-total"><span>إجمالي الطلبات</span><b>{(sessionOrders[activeSessions[device.id].id]||[]).reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0).toFixed(2)} ج</b></div>
@@ -1360,6 +1362,34 @@ export default function App() {
           </section>
         </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
+        {durationModalDeviceId && activeSessions[durationModalDeviceId] && <div className="invoice-overlay duration-overlay" role="presentation" onClick={()=>setDurationModalDeviceId(null)}>
+          <section className="duration-modal" role="dialog" aria-modal="true" aria-labelledby="duration-modal-title" onClick={e=>e.stopPropagation()}>
+            <div className="invoice-modal-head">
+              <div><span>BeBo PlayStation</span><h2 id="duration-modal-title">اختار مدة الجلسة</h2><p>حدد الوقت المطلوب من الاختيارات الجاهزة</p></div>
+              <button type="button" aria-label="إغلاق" onClick={()=>setDurationModalDeviceId(null)}>×</button>
+            </div>
+            <div className="duration-device-chip">{devices.find(d=>d.id===durationModalDeviceId)?.name}</div>
+            <div className="duration-progress">
+              <div><span>الوقت اللي عدى</span><strong>{(()=>{const ms=getElapsedSessionMs(activeSessions[durationModalDeviceId]);const sec=Math.floor(ms/1000);return [Math.floor(sec/3600),Math.floor((sec%3600)/60)].map(n=>String(n).padStart(2,"0")).join(":")+" ساعة";})()}</strong></div>
+              <div><span>المدة المختارة</span><strong>{durationChoice<60?durationChoice+" دقيقة":durationChoice%60===0?durationChoice/60+" ساعة":Math.floor(durationChoice/60)+" ساعة ونصف"}</strong></div>
+            </div>
+            <div className="duration-choice-grid">
+              {[30,60,90,120,180,240,360,480,720,1440].map(minutes=><button type="button" key={minutes} className={durationChoice===minutes?"duration-choice selected":"duration-choice"} onClick={()=>setDurationChoice(minutes)}>
+                <strong>{minutes<60?minutes:minutes%60===0?minutes/60:Math.floor(minutes/60)+"½"}</strong>
+                <span>{minutes<60?"دقيقة":minutes===90?"ساعة ونصف":minutes%60===0?"ساعة"+(minutes/60>1?"":""):"ساعة ونصف"}</span>
+              </button>)}
+            </div>
+            <div className="duration-remaining">
+              <span>المتبقي بعد تطبيق المدة</span>
+              <strong>{(()=>{const remaining=durationChoice*60000-getElapsedSessionMs(activeSessions[durationModalDeviceId]);if(remaining<=0)return "انتهت المدة المحددة";const mins=Math.ceil(remaining/60000);return mins>=60?Math.floor(mins/60)+" ساعة"+(mins%60?" و "+mins%60+" دقيقة":""):mins+" دقيقة";})()}</strong>
+              <small>الوقت السابق محسوب من بداية الجلسة، ولن يبدأ العداد من جديد.</small>
+            </div>
+            <div className="duration-actions">
+              <button type="button" className="duration-cancel" onClick={()=>setDurationModalDeviceId(null)}>إلغاء</button>
+              <button type="button" className="duration-confirm" onClick={async()=>{const device=devices.find(d=>d.id===durationModalDeviceId);if(!device)return;setSessionConvertMinutes(old=>({...old,[durationModalDeviceId]:String(durationChoice)}));await convertSessionToTimed(device);setDurationModalDeviceId(null);}}>تأكيد المدة</button>
+            </div>
+          </section>
+        </div>}
         {drinkModalDeviceId && <div className="invoice-overlay" role="presentation" onClick={()=>setDrinkModalDeviceId(null)}>
           <section className="drink-menu-modal" role="dialog" aria-modal="true" aria-labelledby="drink-menu-title" onClick={e=>e.stopPropagation()}>
             <div className="invoice-modal-head">
