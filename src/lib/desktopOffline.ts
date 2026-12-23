@@ -600,8 +600,43 @@ export async function syncPendingLocalChanges(
   let processed = 0;
   let failed = 0;
   let lastError: string | null = null;
+  const blockedDependencies = new Set<string>();
+  const dependenciesFor = (change: QueuedLocalChange): string[] => {
+    const payload=change.payload;
+    const keys:string[]=[];
+    if(change.table_name==="devices" && typeof payload.id==="string") keys.push("device:"+payload.id);
+    if(change.table_name==="device_sessions"){
+      const sessionId=typeof payload.session_id==="string"?payload.session_id:
+        typeof payload.id==="string"?payload.id:null;
+      if(sessionId)keys.push("session:"+sessionId);
+      if(typeof payload.device_id==="string")keys.push("device:"+payload.device_id);
+    }
+    if(change.table_name==="session_orders" && typeof payload.session_id==="string") {
+      keys.push("session:"+payload.session_id);
+    }
+    if(change.table_name==="drink_accounts" && typeof payload.id==="string") {
+      keys.push("account:"+payload.id);
+    }
+    if(change.table_name==="drink_account_orders" && typeof payload.account_id==="string") {
+      keys.push("account:"+payload.account_id);
+    }
+    if(change.table_name==="fridge_stocktakes" && typeof payload.id==="string") {
+      keys.push("stocktake:"+payload.id);
+    }
+    if(change.table_name==="fridge_stocktake_items" && typeof payload.stocktake_id==="string") {
+      keys.push("stocktake:"+payload.stocktake_id);
+    }
+    return keys;
+  };
 
   for (const change of pending) {
+    const dependencies=dependenciesFor(change);
+    if(dependencies.some(key=>blockedDependencies.has(key))){
+      await setLocalChangeStatus(change.id,"failed","مؤجل لأن عملية سابقة مرتبطة به لم تتم مزامنتها بعد.");
+      failed++;
+      lastError=lastError||"dependent_operation_waiting_for_previous_sync";
+      continue;
+    }
     if (change.actor_user_id !== actorUserId) {
       // Never replay an employee's pending work under a different login.
       await setLocalChangeStatus(change.id, "failed", "العملية محفوظة لحساب موظف آخر. سجّل الدخول بالحساب الأصلي لمزامنتها.");
@@ -609,6 +644,7 @@ export async function syncPendingLocalChanges(
       lastError = lastError || "pending_change_belongs_to_another_user";
       // This employee's work stays queued, but independent rows owned by the
       // currently signed-in employee can still synchronize.
+      for(const key of dependencies) blockedDependencies.add(key);
       continue;
     }
 
@@ -680,11 +716,12 @@ export async function syncPendingLocalChanges(
       await setLocalChangeStatus(change.id, "failed", errorText);
       failed++;
       lastError = lastError || errorText;
+      for(const key of dependencies) blockedDependencies.add(key);
       const lowerError = errorText.toLowerCase();
       const mustStop = /failed to fetch|networkerror|network request failed|fetch failed|err_internet_disconnected|err_network_changed|load failed|jwt expired|invalid jwt|unauthorized|401/.test(lowerError);
       // A real connectivity/auth failure should pause the worker. Business or
-      // RLS failures are isolated to this row so independent sales/expenses
-      // can still sync; dependent rows will also fail safely and retry later.
+      // RLS failures are isolated to their dependency group so unrelated
+      // sales/expenses keep synchronizing without breaking session order.
       if (mustStop) break;
       continue;
     }
