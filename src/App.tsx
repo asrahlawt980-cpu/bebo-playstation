@@ -752,7 +752,7 @@ export default function App() {
     }
     const details=fridgeItems.map(item=>{
       const movements=fridgeMovements.filter(x=>x.item_id===item.id);
-      const expected=movements.reduce((sum:number,m:any)=>sum+(m.movement_type==="opening"||m.movement_type==="addition"||m.movement_type==="sale_return"||m.movement_type==="room_return"?Number(m.quantity):-Number(m.quantity)),0);
+      const expected=movements.reduce((sum:number,m:any)=>sum+(m.movement_type==="opening"||m.movement_type==="addition"||m.movement_type==="sale_return"||m.movement_type==="room_return"||m.movement_type==="account_return"?Number(m.quantity):-Number(m.quantity)),0);
       return {stocktake_id:header.id,item_id:item.id,expected_quantity:expected,actual_quantity:Number(fridgeActualCounts[item.id])};
     });
     const {data,error}=await supabase.from("fridge_stocktake_items").upsert(details,{onConflict:"stocktake_id,item_id"}).select("*");
