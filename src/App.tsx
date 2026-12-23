@@ -1468,10 +1468,18 @@ export default function App() {
   async function deleteDrinkAccountOrder(type:"mohamed"|"external",order:any) {
     if(!isOwner)return;
     if(!window.confirm("حذف الطلب ده؟"))return;
+    const movementSnapshots=order.menu_item_id
+      ?await buildFridgeMovementSnapshots({
+        matchBy:"menu_item_id",matchId:order.menu_item_id,movementType:"account_return",
+        quantity:Number(order.quantity),sourceTable:"drink_account_orders_deleted",sourceId:order.id,
+        createdBy:order.created_by,createdAt:order.created_at
+      }):[];
+    const movementRows=movementSnapshots.map(x=>x.payload);
     const operationId=newLocalUUID();
     const applyLocal=async()=>{
-      await queueDesktopOfflineChange("drink_account_orders","delete",{id:order.id},[],operationId);
+      await queueDesktopOfflineChange("drink_account_orders","delete",{id:order.id},movementSnapshots,operationId);
       setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
+      if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
     };
     if(isDesktopNetworkOffline()){
       try{await applyLocal();}catch{setDrinkAccountError("تعذر حذف الطلب محليًا.");}
@@ -1488,8 +1496,13 @@ export default function App() {
     }else{
       setDesktopCloudUnavailable(false);
       setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
-      try{await applyLocalChangeToSnapshot({table:"drink_account_orders",operation:"delete",payload:{id:order.id}});}
-      catch(cacheError){console.warn("BeBo drink order cache delete failed",cacheError);}
+      try{
+        await Promise.all([
+          applyLocalChangeToSnapshot({table:"drink_account_orders",operation:"delete",payload:{id:order.id}}),
+          ...(movementRows.length?[upsertLocalCacheRows("fridge_stock_movements",movementRows)]:[])
+        ]);
+        if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
+      }catch(cacheError){console.warn("BeBo drink-account order delete cache failed",cacheError);}
     }
   }
 
@@ -1943,17 +1956,24 @@ export default function App() {
   }
 
   async function deleteSale(sale:any) {
-    if (!isOwner || !window.confirm("متأكد إنك عايز تحذف عملية البيع دي؟")) return;
+    if(!isOwner||!window.confirm("متأكد إنك عايز تحذف عملية البيع دي؟"))return;
     setSalesError("");
-    if(isTauriDesktop()){
+    try{
+      const movementSnapshots=sale.product_id
+        ?await buildFridgeMovementSnapshots({
+          matchBy:"product_id",matchId:sale.product_id,movementType:"sale_return",
+          quantity:Number(sale.quantity),sourceTable:"sales_deleted",sourceId:sale.id,
+          createdBy:sale.created_by,createdAt:sale.created_at
+        }):[];
+      const movementRows=movementSnapshots.map(x=>x.payload);
       const operationId=newLocalUUID();
       const applyLocal=async()=>{
-        await queueDesktopOfflineChange("sales","delete",{id:sale.id},[],operationId);
+        await queueDesktopOfflineChange("sales","delete",{id:sale.id},movementSnapshots,operationId);
         setSales(old=>old.filter(x=>x.id!==sale.id));
+        if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
       };
       if(isDesktopNetworkOffline()){
-        try{await applyLocal();}catch(error){setSalesError(error instanceof Error?error.message:"تعذر حذف البيع محليًا.");}
-        return;
+        await applyLocal();return;
       }
       const {error}=await supabase.rpc("apply_desktop_change",{
         p_operation_id:operationId,p_table:"sales",p_operation:"delete",p_payload:{id:sale.id}
@@ -1961,19 +1981,22 @@ export default function App() {
       if(error){
         if(isDesktopConnectivityError(error)){
           setDesktopCloudUnavailable(true);
-          try{await applyLocal();}catch(queueError){setSalesError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ الحذف محليًا.");}
-        }else setSalesError("تعذر حذف عملية البيع. راجع صلاحيات قاعدة البيانات.");
+          await applyLocal();
+        }else throw new Error("تعذر حذف عملية البيع. راجع صلاحيات قاعدة البيانات.");
       }else{
         setDesktopCloudUnavailable(false);
         setSales(old=>old.filter(x=>x.id!==sale.id));
-        try{await applyLocalChangeToSnapshot({table:"sales",operation:"delete",payload:{id:sale.id}});}
-        catch(cacheError){console.warn("BeBo sales cache delete failed",cacheError);}
+        try{
+          await Promise.all([
+            applyLocalChangeToSnapshot({table:"sales",operation:"delete",payload:{id:sale.id}}),
+            ...(movementRows.length?[upsertLocalCacheRows("fridge_stock_movements",movementRows)]:[])
+          ]);
+          if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
+        }catch(cacheError){console.warn("BeBo sales delete cache failed",cacheError);}
       }
-      return;
+    }catch(error){
+      setSalesError(error instanceof Error?error.message:"تعذر حذف عملية البيع.");
     }
-    const {error} = await supabase.from("sales").delete().eq("id",sale.id);
-    if (error) setSalesError("تعذر حذف عملية البيع. راجع صلاحيات قاعدة البيانات.");
-    else setSales(old=>old.filter(x=>x.id!==sale.id));
   }
 
   async function deleteExpense(item:any) {
@@ -2633,12 +2656,22 @@ export default function App() {
       return {...old,[deviceId]:next};
     });
   }
-  async function removeDrink(sessionId:string, orderId:string) {
-    if (!isOwner) { setDeviceError("حذف طلبات الروم متاح للمالك فقط."); return; }
+  async function removeDrink(sessionId:string,orderId:string) {
+    if(!isOwner){setDeviceError("حذف طلبات الروم متاح للمالك فقط.");return;}
+    const order=(sessionOrders[sessionId]||[]).find((x:any)=>x.id===orderId);
+    if(!order){setDeviceError("الطلب غير موجود في النسخة الحالية.");return;}
+    const movementSnapshots=order.menu_item_id
+      ?await buildFridgeMovementSnapshots({
+        matchBy:"menu_item_id",matchId:order.menu_item_id,movementType:"room_return",
+        quantity:Number(order.quantity),sourceTable:"session_orders_deleted",sourceId:order.id,
+        createdBy:order.created_by,createdAt:order.created_at
+      }):[];
+    const movementRows=movementSnapshots.map(x=>x.payload);
     const operationId=newLocalUUID();
     const applyLocal=async()=>{
-      await queueDesktopOfflineChange("session_orders","delete",{id:orderId},[],operationId);
+      await queueDesktopOfflineChange("session_orders","delete",{id:orderId},movementSnapshots,operationId);
       setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
+      if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
     };
     if(isDesktopNetworkOffline()){
       try{await applyLocal();}catch(error){setDeviceError(error instanceof Error?error.message:"تعذر حذف الطلب محليًا.");}
@@ -2655,8 +2688,13 @@ export default function App() {
     }else{
       setDesktopCloudUnavailable(false);
       setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
-      try{await applyLocalChangeToSnapshot({table:"session_orders",operation:"delete",payload:{id:orderId}});}
-      catch(cacheError){console.warn("BeBo room order cache delete failed",cacheError);}
+      try{
+        await Promise.all([
+          applyLocalChangeToSnapshot({table:"session_orders",operation:"delete",payload:{id:orderId}}),
+          ...(movementRows.length?[upsertLocalCacheRows("fridge_stock_movements",movementRows)]:[])
+        ]);
+        if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
+      }catch(cacheError){console.warn("BeBo room order delete cache failed",cacheError);}
     }
   }
 
