@@ -8,12 +8,6 @@ function cairoMonth(value: string) {
   }).format(new Date(value));
 }
 
-function currentCairoMonth() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Cairo", year: "numeric", month: "2-digit"
-  }).format(new Date());
-}
-
 function cairoDayRange(day: string) {
   const noonUtc = new Date(day + "T12:00:00Z");
   const offsetLabel = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", timeZoneName: "shortOffset" }).formatToParts(noonUtc).find(part => part.type === "timeZoneName")?.value || "GMT+2";
@@ -102,7 +96,7 @@ export default function App() {
   const [archiveLoading, setArchiveLoading] = useState(false);
   const [archiveError, setArchiveError] = useState("");
   const [sales, setSales] = useState<any[]>([]);
-  const [salesMonth, setSalesMonth] = useState(currentCairoMonth);
+  const [salesMonth, setSalesMonth] = useState("");
   const [ledgerEdit, setLedgerEdit] = useState<{
     kind:"sale"|"expense"; id:string; title:string; category:string;
     quantity:string; unitPrice:string; amount:string;
@@ -120,7 +114,7 @@ export default function App() {
   const [saleSaving, setSaleSaving] = useState(false);
   const [salesError, setSalesError] = useState("");
   const [expenses, setExpenses] = useState<any[]>([]);
-  const [expensesMonth, setExpensesMonth] = useState(currentCairoMonth);
+  const [expensesMonth, setExpensesMonth] = useState("");
   const [expenseTitle, setExpenseTitle] = useState("");
   const [expenseCategory, setExpenseCategory] = useState("مشتريات");
   const [expenseAmount, setExpenseAmount] = useState("");
@@ -1423,8 +1417,8 @@ export default function App() {
     const expensesCash = expensesAmount("cash"), expensesCard = expensesAmount("card"), expensesInstapay = expensesAmount("instapay");
     const cashExpected = roomRevenue + salesCash - expensesCash;
     const reportMoney = (value:number) => value.toLocaleString("ar-EG",{minimumFractionDigits:2,maximumFractionDigits:2});
-    const visibleSales = sales.filter((row:any)=>cairoMonth(row.created_at)===salesMonth);
-    const visibleExpenses = expenses.filter((row:any)=>cairoMonth(row.created_at)===expensesMonth);
+    const visibleSales = salesMonth ? sales.filter((row:any)=>cairoMonth(row.created_at)===salesMonth) : sales;
+    const visibleExpenses = expensesMonth ? expenses.filter((row:any)=>cairoMonth(row.created_at)===expensesMonth) : expenses;
     const monthSalesTotal = visibleSales.reduce((sum:number,row:any)=>sum+Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)),0);
     const monthSalesCash = visibleSales.filter((row:any)=>row.payment_method==="cash").reduce((sum:number,row:any)=>sum+Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)),0);
     const monthSalesDigital = monthSalesTotal-monthSalesCash;
@@ -1607,12 +1601,12 @@ export default function App() {
             <button className="fridge-save-count" type="button" disabled={fridgeSaving} onClick={saveFridgeStocktake}>{fridgeSaving?"جاري الحفظ...":"حفظ الجرد الفعلي للشهر"}</button></> : <p>عرض الجرد الفعلي متاح للموظفين، أما إدخال الأعداد وحفظها فللمالك فقط.</p>}
           </section>}
         </div>:activeSection==="المبيعات"?<div className="devices-section sales-section">
-          <div className="devices-intro"><div><h2>تسجيل ومتابعة المبيعات</h2><p>سجل بيع صنف من المنتجات أو أضف عملية بيع بمبلغ يدوي.</p></div><span>{visibleSales.length} عملية في {salesMonth}</span></div>
+          <div className="devices-intro"><div><h2>تسجيل ومتابعة المبيعات</h2><p>سجل بيع صنف من المنتجات أو أضف عملية بيع بمبلغ يدوي.</p></div><span>{visibleSales.length} عملية {salesMonth ? "في " + salesMonth : "في كل الفترات"}</span></div>
           {salesError && <div className="device-error" role="alert">{salesError}</div>}
           <div className="sales-summary-grid">
-            <div className="sales-summary-card"><span>إجمالي مبيعات الشهر</span><strong>{reportMoney(monthSalesTotal)} ج</strong></div>
+            <div className="sales-summary-card"><span>{salesMonth ? "إجمالي مبيعات الشهر" : "إجمالي المبيعات"}</span><strong>{reportMoney(monthSalesTotal)} ج</strong></div>
             <div className="sales-summary-card"><span>المبيعات النقدية</span><strong>{reportMoney(monthSalesCash)} ج</strong></div>
-            <div className="sales-summary-card"><span>الدفع الإلكتروني</span><strong>{reportMoney(monthSalesDigital)} ج</strong></div>
+            <div className="sales-summary-card"><span>{salesMonth ? "الدفع الإلكتروني للشهر" : "الدفع الإلكتروني"}</span><strong>{reportMoney(monthSalesDigital)} ج</strong></div>
             <div className="sales-summary-card"><span>عدد العمليات</span><strong>{visibleSales.length}</strong></div>
           </div>
           <form className="sales-entry-panel" onSubmit={addSale}>
@@ -1653,8 +1647,8 @@ export default function App() {
             {saleProducts.length===0 && <small className="sales-hint">لا توجد منتجات مسجلة حاليًا؛ تقدر تسجل البيع بالمبلغ اليدوي.</small>}
           </form>
           <section className="sales-history-panel">
-            <div className="sales-panel-title"><h3>سجل عمليات البيع</h3><label className="sales-month-filter">عرض شهر <input type="month" value={salesMonth} onChange={e=>setSalesMonth(e.target.value)}/></label><span>{visibleSales.length} عملية في الشهر المحدد</span></div>
-            {salesLoading?<div className="devices-loading">جاري تحميل المبيعات...</div>:visibleSales.length===0?<div className="devices-loading">مفيش عمليات بيع مسجلة في الشهر ده.</div>:<div className="sales-table-wrap"><table className="sales-table">
+            <div className="sales-panel-title"><h3>سجل عمليات البيع</h3><label className="sales-month-filter">اختيار شهر (اختياري) <input type="month" value={salesMonth} onChange={e=>setSalesMonth(e.target.value)}/></label>{salesMonth&&<button type="button" className="sales-show-all" onClick={()=>setSalesMonth("")}>عرض كل الفترات</button>}<span>{visibleSales.length} عملية {salesMonth ? "في الشهر المحدد" : "في كل الفترات"}</span></div>
+            {salesLoading?<div className="devices-loading">جاري تحميل المبيعات...</div>:visibleSales.length===0?<div className="devices-loading">{salesMonth?"مفيش عمليات بيع مسجلة في الشهر ده.":"مفيش عمليات بيع مسجلة حتى الآن."}</div>:<div className="sales-table-wrap"><table className="sales-table">
               <thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الدفع</th><th>التاريخ</th>{isOwner&&<th>إجراءات</th>}</tr></thead>
               <tbody>{visibleSales.map(sale=><tr key={sale.id}>
                 <td>{sale.product_name}</td><td>{sale.quantity}</td><td>{Number(sale.unit_price).toFixed(2)} ج</td><td className="sales-total-cell">{Number(sale.total_amount||Number(sale.unit_price)*Number(sale.quantity)).toFixed(2)} ج</td>
@@ -1665,10 +1659,10 @@ export default function App() {
             </table></div>}
           </section>
         </div>:activeSection==="المصروفات"?<div className="devices-section sales-section">
-          <div className="devices-intro"><div><h2>تسجيل ومتابعة المصروفات</h2><p>سجل أي مبلغ خارج من المكان، وتابع مصروفات اليوم والشهر.</p></div><span>{visibleExpenses.length} عملية في {expensesMonth}</span></div>
+          <div className="devices-intro"><div><h2>تسجيل ومتابعة المصروفات</h2><p>سجل أي مبلغ خارج من المكان، وتابع مصروفات اليوم والشهر.</p></div><span>{visibleExpenses.length} عملية {expensesMonth ? "في " + expensesMonth : "في كل الفترات"}</span></div>
           {expensesError && <div className="device-error" role="alert">{expensesError}</div>}
           <div className="sales-summary-grid">
-            <div className="sales-summary-card"><span>إجمالي مصروفات الشهر</span><strong>{reportMoney(monthExpensesTotal)} ج</strong></div>
+            <div className="sales-summary-card"><span>{expensesMonth ? "إجمالي مصروفات الشهر" : "إجمالي المصروفات"}</span><strong>{reportMoney(monthExpensesTotal)} ج</strong></div>
             <div className="sales-summary-card"><span>المصروفات النقدية</span><strong>{reportMoney(monthExpensesCash)} ج</strong></div>
             <div className="sales-summary-card"><span>عدد العمليات</span><strong>{visibleExpenses.length}</strong></div>
           </div>
@@ -1684,8 +1678,8 @@ export default function App() {
             <div className="sales-form-footer"><strong>المبلغ: {(Number(expenseAmount)||0).toFixed(2)} جنيه</strong><button type="submit" disabled={expenseSaving}>{expenseSaving?"جاري الحفظ...":"حفظ المصروف"}</button></div>
           </form>
           <section className="sales-history-panel">
-            <div className="sales-panel-title"><h3>سجل المصروفات</h3><label className="sales-month-filter">عرض شهر <input type="month" value={expensesMonth} onChange={e=>setExpensesMonth(e.target.value)}/></label><span>{visibleExpenses.length} عملية في الشهر المحدد</span></div>
-            {expensesLoading?<div className="devices-loading">جاري تحميل المصروفات...</div>:visibleExpenses.length===0?<div className="devices-loading">مفيش مصروفات مسجلة في الشهر ده.</div>:<div className="sales-table-wrap"><table className="sales-table">
+            <div className="sales-panel-title"><h3>سجل المصروفات</h3><label className="sales-month-filter">اختيار شهر (اختياري) <input type="month" value={expensesMonth} onChange={e=>setExpensesMonth(e.target.value)}/></label>{expensesMonth&&<button type="button" className="sales-show-all" onClick={()=>setExpensesMonth("")}>عرض كل الفترات</button>}<span>{visibleExpenses.length} عملية {expensesMonth ? "في الشهر المحدد" : "في كل الفترات"}</span></div>
+            {expensesLoading?<div className="devices-loading">جاري تحميل المصروفات...</div>:visibleExpenses.length===0?<div className="devices-loading">{expensesMonth?"مفيش مصروفات مسجلة في الشهر ده.":"مفيش مصروفات مسجلة حتى الآن."}</div>:<div className="sales-table-wrap"><table className="sales-table">
               <thead><tr><th>المصروف</th><th>النوع</th><th>المبلغ</th><th>الدفع</th><th>التاريخ</th><th>ملاحظات</th>{isOwner&&<th>إجراءات</th>}</tr></thead>
               <tbody>{visibleExpenses.map((x:any)=><tr key={x.id}><td>{x.title}</td><td>{x.category}</td><td className="sales-total-cell">{Number(x.amount).toFixed(2)} ج</td><td>{x.payment_method==="cash"?"نقدي":x.payment_method==="card"?"بطاقة":"إنستا باي"}</td><td>{new Date(x.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{x.notes||"—"}</td>{isOwner&&<td><button type="button" onClick={()=>editExpense(x)}>تعديل</button> <button type="button" onClick={()=>deleteExpense(x)}>حذف</button></td>}</tr>)}</tbody>
             </table></div>}
