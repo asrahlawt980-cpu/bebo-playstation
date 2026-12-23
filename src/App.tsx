@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges, upsertLocalCacheRows, applyLocalChangeToSnapshot } from "./lib/desktopOffline";
+import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges, upsertLocalCacheRows, applyLocalChangeToSnapshot, hasPendingLocalChange } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -217,6 +217,12 @@ export default function App() {
   function isDesktopNetworkOffline(): boolean {
     return isTauriDesktop() && desktopStorageStatus === "ready" &&
       ((typeof navigator !== "undefined" && navigator.onLine === false) || desktopCloudUnavailable);
+  }
+
+  async function shouldQueueDesktopChange(table:string,recordId:string,referenceField="id"):Promise<boolean>{
+    if(isDesktopNetworkOffline())return true;
+    if(!isTauriDesktop())return false;
+    return await hasPendingLocalChange(table,recordId,referenceField);
   }
 
   async function queueDesktopOfflineChange(
