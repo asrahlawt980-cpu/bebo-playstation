@@ -780,3 +780,44 @@ footer {
  .ledger-back-button{width:100%}
 }
 @media(max-width:380px){.ledger-summary-grid{grid-template-columns:1fr}}
+
+
+/* Closed independent drink-account history */
+.drink-account-history-section{gap:16px}
+.drink-account-history-count{display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:1px solid #2e5d78;border-radius:12px;background:#102d43;color:#a9ddfb;font-size:11px;font-weight:900;white-space:nowrap}
+.drink-history-toolbar{justify-content:flex-start}
+.drink-history-toolbar .sales-show-all{padding:9px 13px;border:1px solid #36516c;border-radius:9px;background:#162b40;color:#c7dcee;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
+.drink-history-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+.drink-history-list{display:grid;gap:14px}
+.drink-history-card{overflow:hidden;border:1px solid #2c455f;border-radius:16px;background:linear-gradient(145deg,#122438,#0c1826);box-shadow:0 10px 28px #0002}
+.drink-history-head{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:17px 19px;border-bottom:1px solid #293e55;background:radial-gradient(circle at 90% 0%,#17476855,transparent 50%)}
+.drink-history-head h3{margin:7px 0 0;color:#edf6ff;font-size:16px;font-weight:950}
+.drink-history-type{display:inline-flex;padding:5px 9px;border:1px solid #2d6d58;border-radius:20px;background:#102c24;color:#9ee3bd;font-size:9px;font-weight:900}
+.drink-history-type.external{border-color:#765b37;background:#30271a;color:#f1d291}
+.drink-history-total{display:grid;gap:4px;text-align:left}
+.drink-history-total small{color:#8ca4bc;font-size:9px}
+.drink-history-total strong{color:#8ce1b5;font-size:20px;font-weight:950;white-space:nowrap}
+.drink-history-meta{display:flex;flex-wrap:wrap;gap:9px;padding:12px 18px;border-bottom:1px solid #26394e}
+.drink-history-meta span{padding:6px 9px;border:1px solid #2b4056;border-radius:8px;background:#0b1724;color:#9db3c9;font-size:9px}
+.drink-history-orders{padding:14px 18px}
+.drink-history-orders-title{margin-bottom:10px;color:#dceafa;font-size:11px;font-weight:900}
+.drink-history-orders>p{margin:0;color:#8198af;font-size:10px}
+.drink-history-order{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid #263b51;border-radius:9px;background:#0c1927}
+.drink-history-order+.drink-history-order{margin-top:7px}
+.drink-history-order>div{display:grid;gap:4px;min-width:0}
+.drink-history-order strong{color:#e0edf9;font-size:11px;overflow-wrap:anywhere}
+.drink-history-order small{color:#879fb7;font-size:9px}
+.drink-history-order>b{color:#8ce1b5;font-size:11px;white-space:nowrap}
+.drink-history-readonly{display:flex;align-items:center;gap:7px;padding:11px 18px;border-top:1px solid #26394e;background:#0c1926;color:#7895ae;font-size:9px;font-weight:700}
+.cash-detail-panel .sales-panel-title{margin-bottom:10px}
+@media(max-width:650px){
+ .drink-history-summary{grid-template-columns:1fr}
+ .drink-history-head{padding:14px}
+ .drink-history-head h3{font-size:14px}
+ .drink-history-total strong{font-size:17px}
+ .drink-history-meta{padding:10px 12px}
+ .drink-history-orders{padding:12px}
+ .drink-history-readonly{padding:10px 12px}
+ .drink-history-toolbar{align-items:stretch;flex-direction:column}
+ .drink-history-toolbar label{justify-content:space-between}
+}
