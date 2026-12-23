@@ -1723,25 +1723,46 @@ export default function App() {
     }
     setManualAdditionSaving(true); setDeviceError(""); setDrinkAccountError("");
     try {
-      const {data:userData}=await supabase.auth.getUser();
+      const actorId = isDesktopNetworkOffline()
+        ? await getDesktopActorUserId()
+        : (await supabase.auth.getUser()).data.user?.id;
+      if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
       if(manualAdditionTarget.kind==="device") {
         const session=activeSessions[manualAdditionTarget.id];
         if(!session) throw new Error("session_missing");
-        const {data,error}=await supabase.from("session_orders").insert({
-          session_id:session.id,menu_item_id:null,item_name_ar:name,
-          unit_price:price,quantity:manualAdditionQuantity,created_by:userData.user?.id
-        }).select("*").single();
-        if(error) throw error;
-        setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),data]}));
+        if (isDesktopNetworkOffline()) {
+          const row = {
+            id:newLocalUUID(),session_id:session.id,menu_item_id:null,item_name_ar:name,
+            unit_price:price,quantity:manualAdditionQuantity,created_by:actorId,created_at:new Date().toISOString()
+          };
+          await queueDesktopOfflineChange("session_orders","insert",row);
+          setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),row]}));
+        } else {
+          const {data,error}=await supabase.from("session_orders").insert({
+            session_id:session.id,menu_item_id:null,item_name_ar:name,
+            unit_price:price,quantity:manualAdditionQuantity,created_by:actorId
+          }).select("*").single();
+          if(error) throw error;
+          setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),data]}));
+        }
       } else {
         const type=manualAdditionTarget.type;
         const account=await ensureDrinkAccount(type);
-        const {data,error}=await supabase.from("drink_account_orders").insert({
-          account_id:account.id,item_name:name,quantity:manualAdditionQuantity,
-          unit_price:price,note:null,created_by:userData.user?.id
-        }).select("*").single();
-        if(error) throw error;
-        setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),data]}));
+        if (isDesktopNetworkOffline()) {
+          const row = {
+            id:newLocalUUID(),account_id:account.id,item_name:name,quantity:manualAdditionQuantity,
+            unit_price:price,note:null,created_by:actorId,created_at:new Date().toISOString()
+          };
+          await queueDesktopOfflineChange("drink_account_orders","insert",row);
+          setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),row]}));
+        } else {
+          const {data,error}=await supabase.from("drink_account_orders").insert({
+            account_id:account.id,item_name:name,quantity:manualAdditionQuantity,
+            unit_price:price,note:null,created_by:actorId
+          }).select("*").single();
+          if(error) throw error;
+          setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),data]}));
+        }
       }
       setManualAdditionTarget(null); setManualAdditionName(""); setManualAdditionPrice(""); setManualAdditionQuantity(1);
     } catch {
