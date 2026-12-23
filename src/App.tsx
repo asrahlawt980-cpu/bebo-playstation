@@ -1740,93 +1740,147 @@ export default function App() {
     if(!name) {setDeviceError("اكتب اسم الجهاز.");return;}
     if(!Number.isFinite(hourlyRate)||hourlyRate<1) {setDeviceError("اكتب سعر ساعة صحيح أكبر من صفر.");return;}
     if(devices.some(device=>device.name.toUpperCase()===name)) {setDeviceError("اسم الجهاز موجود بالفعل.");return;}
+
     setAddingDevice(true);setDeviceError("");
-    if (isDesktopNetworkOffline()) {
-      try {
-        const row = {
-          id: newLocalUUID(), name, hourly_rate: hourlyRate, status: "available",
-          session_started_at: null, session_mode: null, session_end_at: null,
-          created_at: new Date().toISOString(), updated_at: new Date().toISOString()
-        };
-        await queueDesktopOfflineChange("devices","insert",row);
-        setDevices(old=>[...old,row].sort((a:any,b:any)=>{
-          const an=String(a.name||"").trim().toUpperCase(),bn=String(b.name||"").trim().toUpperCase();
-          const av=/\bVIP\b/.test(an),bv=/\bVIP\b/.test(bn);
-          if(av!==bv)return av?1:-1;
-          const ap=an.match(/^PS\s*([0-9]+)$/),bp=bn.match(/^PS\s*([0-9]+)$/);
-          if(ap&&bp)return Number(ap[1])-Number(bp[1]);
-          if(ap)return -1;if(bp)return 1;
-          return an.localeCompare(bn,"en",{numeric:true});
-        }));
-        setDevicePrices(old=>({...old,[row.id]:String(row.hourly_rate)}));
-        setSessionMode(old=>({...old,[row.id]:"open"}));
-        setSessionMinutes(old=>({...old,[row.id]:"60"}));
-        setNewDeviceName("");setNewDeviceRate("80");setDeviceAddModalOpen(false);
-      } catch (offlineError) {
-        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر حفظ الجهاز محليًا.");
+    const actorId=await getDesktopActorUserId();
+    if(!actorId){setDeviceError("جلسة الدخول غير متاحة.");setAddingDevice(false);return;}
+    const operationId=newLocalUUID();
+    const now=new Date().toISOString();
+    const row={
+      id:newLocalUUID(),name,hourly_rate:hourlyRate,status:"available",
+      session_started_at:null,session_mode:null,session_end_at:null,
+      created_at:now,updated_at:now
+    };
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("devices","insert",row,[],operationId);
+      setDevices(old=>[...old,row].sort((a:any,b:any)=>{
+        const an=String(a.name||"").trim().toUpperCase(),bn=String(b.name||"").trim().toUpperCase();
+        const av=/\bVIP\b/.test(an),bv=/\bVIP\b/.test(bn);
+        if(av!==bv)return av?1:-1;
+        const ap=an.match(/^PS\s*([0-9]+)$/),bp=bn.match(/^PS\s*([0-9]+)$/);
+        if(ap&&bp)return Number(ap[1])-Number(bp[1]);
+        if(ap)return -1;if(bp)return 1;
+        return an.localeCompare(bn,"en",{numeric:true});
+      }));
+      setDevicePrices(old=>({...old,[row.id]:String(row.hourly_rate)}));
+      setSessionMode(old=>({...old,[row.id]:"open"}));
+      setSessionMinutes(old=>({...old,[row.id]:"60"}));
+    };
+    try{
+      if(isDesktopNetworkOffline()){
+        await applyLocal();
+      }else{
+        const {data,error}=await supabase.rpc("apply_desktop_change",{
+          p_operation_id:operationId,p_table:"devices",p_operation:"insert",p_payload:row
+        });
+        if(error){
+          if(isDesktopConnectivityError(error)){
+            setDesktopCloudUnavailable(true);
+            await applyLocal();
+          }else if(error.code==="23505"){
+            throw new Error("اسم الجهاز موجود بالفعل.");
+          }else{
+            throw new Error("تعذر إضافة الجهاز: "+(error.message||"راجع الصلاحيات."));
+          }
+        }else{
+          setDesktopCloudUnavailable(false);
+          const saved=data?.result||data;
+          setDevices(old=>[...old,saved].sort((a:any,b:any)=>{
+            const an=String(a.name||"").trim().toUpperCase(),bn=String(b.name||"").trim().toUpperCase();
+            const av=/\bVIP\b/.test(an),bv=/\bVIP\b/.test(bn);
+            if(av!==bv)return av?1:-1;
+            const ap=an.match(/^PS\s*([0-9]+)$/),bp=bn.match(/^PS\s*([0-9]+)$/);
+            if(ap&&bp)return Number(ap[1])-Number(bp[1]);
+            if(ap)return -1;if(bp)return 1;
+            return an.localeCompare(bn,"en",{numeric:true});
+          }));
+          setDevicePrices(old=>({...old,[saved.id]:String(saved.hourly_rate)}));
+          setSessionMode(old=>({...old,[saved.id]:"open"}));
+          setSessionMinutes(old=>({...old,[saved.id]:"60"}));
+          try{await upsertLocalCacheRows("devices",[saved]);}
+          catch(cacheError){console.warn("BeBo new device cache failed",cacheError);}
+        }
       }
+      setNewDeviceName("");setNewDeviceRate("80");setDeviceAddModalOpen(false);
+    }catch(error){
+      setDeviceError(error instanceof Error?error.message:"تعذر إضافة الجهاز.");
+    }finally{
       setAddingDevice(false);
-      return;
     }
-    const {data,error}=await supabase.from("devices").insert({
-      name,hourly_rate:hourlyRate,status:"available"
-    }).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(error) {
-      setDeviceError(error.code==="23505"?"اسم الجهاز موجود بالفعل.":"تعذر إضافة الجهاز. تأكد من صلاحيات الحساب وحاول مرة أخرى.");
-      setAddingDevice(false);return;
-    }
-    setDevices(old=>[...old,data].sort((a:any,b:any)=>{
-      const an=String(a.name||"").trim().toUpperCase(),bn=String(b.name||"").trim().toUpperCase();
-      const av=/\bVIP\b/.test(an),bv=/\bVIP\b/.test(bn);
-      if(av!==bv)return av?1:-1;
-      const ap=an.match(/^PS\s*([0-9]+)$/),bp=bn.match(/^PS\s*([0-9]+)$/);
-      if(ap&&bp)return Number(ap[1])-Number(bp[1]);
-      if(ap)return -1;if(bp)return 1;
-      return an.localeCompare(bn,"en",{numeric:true});
-    }));
-    setDevicePrices(old=>({...old,[data.id]:String(data.hourly_rate)}));
-    setSessionMode(old=>({...old,[data.id]:"open"}));
-    setSessionMinutes(old=>({...old,[data.id]:"60"}));
-    setNewDeviceName("");setNewDeviceRate("80");setDeviceAddModalOpen(false);
-    setAddingDevice(false);
   }
 
   async function saveDevice(deviceId:string) {
     if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const value = Number(devicePrices[deviceId]);
     if (!Number.isFinite(value) || value < 1) { setDeviceError("اكتب سعرًا صحيحًا أكبر من صفر."); return; }
-    if (isDesktopNetworkOffline()) {
-      try {
-        await queueDesktopOfflineChange("devices","update",{id:deviceId,hourly_rate:value});
-        setDevices(old=>old.map(d=>d.id===deviceId?{...d,hourly_rate:value}:d));
-      } catch (offlineError) {
-        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر حفظ السعر محليًا.");
+    const operationId=newLocalUUID();
+    const patch={id:deviceId,hourly_rate:value};
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("devices","update",patch,[],operationId);
+      setDevices(old=>old.map(d=>d.id===deviceId?{...d,hourly_rate:value}:d));
+    };
+    setSavingDevice(deviceId);setDeviceError("");
+    try{
+      if(isDesktopNetworkOffline()){
+        await applyLocal();
+      }else{
+        const {data,error}=await supabase.rpc("apply_desktop_change",{
+          p_operation_id:operationId,p_table:"devices",p_operation:"update",p_payload:patch
+        });
+        if(error){
+          if(isDesktopConnectivityError(error)){
+            setDesktopCloudUnavailable(true);
+            await applyLocal();
+          }else throw new Error("تعذر حفظ السعر: "+(error.message||"راجع الصلاحيات."));
+        }else{
+          setDesktopCloudUnavailable(false);
+          const saved=data?.result||data;
+          setDevices(old=>old.map(d=>d.id===deviceId?saved:d));
+          try{await upsertLocalCacheRows("devices",[saved]);}
+          catch(cacheError){console.warn("BeBo device price cache failed",cacheError);}
+        }
       }
-      return;
+    }catch(error){
+      setDeviceError(error instanceof Error?error.message:"تعذر حفظ السعر.");
+    }finally{
+      setSavingDevice(null);
     }
-    setSavingDevice(deviceId); setDeviceError("");
-    const {data,error} = await supabase.from("devices").update({hourly_rate:value}).eq("id",deviceId).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if (error) setDeviceError("تعذر حفظ السعر. حاول مرة أخرى.");
-    else setDevices(old=>old.map(d=>d.id===deviceId?data:d));
-    setSavingDevice(null);
   }
 
   async function changeDeviceStatus(deviceId:string,status:string) {
     if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     setDeviceError("");
-    const patch = status==="available"?{status,session_started_at:null,session_mode:null,session_end_at:null}:{status};
-    if (isDesktopNetworkOffline()) {
-      try {
-        await queueDesktopOfflineChange("devices","update",{id:deviceId,...patch});
-        setDevices(old=>old.map(d=>d.id===deviceId?{...d,...patch}:d));
-      } catch (offlineError) {
-        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر تحديث حالة الجهاز محليًا.");
+    const patch=status==="available"
+      ?{id:deviceId,status,session_started_at:null,session_mode:null,session_end_at:null}
+      :{id:deviceId,status};
+    const operationId=newLocalUUID();
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("devices","update",patch,[],operationId);
+      setDevices(old=>old.map(d=>d.id===deviceId?{...d,...patch}:d));
+    };
+    try{
+      if(isDesktopNetworkOffline()){
+        await applyLocal();
+      }else{
+        const {data,error}=await supabase.rpc("apply_desktop_change",{
+          p_operation_id:operationId,p_table:"devices",p_operation:"update",p_payload:patch
+        });
+        if(error){
+          if(isDesktopConnectivityError(error)){
+            setDesktopCloudUnavailable(true);
+            await applyLocal();
+          }else throw new Error("تعذر تحديث حالة الجهاز: "+(error.message||"راجع الصلاحيات."));
+        }else{
+          setDesktopCloudUnavailable(false);
+          const saved=data?.result||data;
+          setDevices(old=>old.map(d=>d.id===deviceId?saved:d));
+          try{await upsertLocalCacheRows("devices",[saved]);}
+          catch(cacheError){console.warn("BeBo device status cache failed",cacheError);}
+        }
       }
-      return;
+    }catch(error){
+      setDeviceError(error instanceof Error?error.message:"تعذر تحديث حالة الجهاز.");
     }
-    const {data,error} = await supabase.from("devices").update(patch).eq("id",deviceId).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(error) setDeviceError("تعذر تحديث حالة الجهاز.");
-    else setDevices(old=>old.map(d=>d.id===deviceId?data:d));
   }
 
   async function startDeviceSession(device:any) {
