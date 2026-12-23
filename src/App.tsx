@@ -946,26 +946,6 @@ export default function App() {
     else setSales(old=>old.filter(x=>x.id!==sale.id));
   }
 
-  async function editExpense(item:any) {
-    if (!isOwner) return;
-    const title = window.prompt("اسم المصروف", item.title);
-    if (title === null) return;
-    const category = window.prompt("نوع المصروف", item.category);
-    if (category === null) return;
-    const amountText = window.prompt("المبلغ بالجنيه", String(item.amount));
-    if (amountText === null) return;
-    const amount = Number(amountText);
-    if (!title.trim() || !category.trim() || !Number.isFinite(amount) || amount <= 0) {
-      setExpensesError("راجع اسم المصروف والنوع والمبلغ."); return;
-    }
-    setExpensesError("");
-    const {data,error} = await supabase.from("expenses").update({
-      title:title.trim(), category:category.trim(), amount
-    }).eq("id",item.id).select("*").single();
-    if (error) setExpensesError("تعذر تعديل المصروف. راجع صلاحيات قاعدة البيانات.");
-    else setExpenses(old=>old.map(x=>x.id===item.id?data:x));
-  }
-
   async function deleteExpense(item:any) {
     if (!isOwner || !window.confirm("متأكد إنك عايز تحذف المصروف ده؟")) return;
     setExpensesError("");
