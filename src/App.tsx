@@ -60,6 +60,7 @@ export default function App() {
   const [drinkAccountDrafts, setDrinkAccountDrafts] = useState<Record<string,{itemId:string;quantity:number}[]>>({mohamed:[],external:[]});
   const [drinkAccountReviewOpen, setDrinkAccountReviewOpen] = useState(false);
   const [drinkAccountError, setDrinkAccountError] = useState("");
+  const [drinkAccountNotice, setDrinkAccountNotice] = useState("");
   const [drinkAccountSaving, setDrinkAccountSaving] = useState(false);
   const [drinkAccountClosingReview, setDrinkAccountClosingReview] = useState<"mohamed"|"external"|null>(null);
   const [manualAdditionTarget, setManualAdditionTarget] = useState<{kind:"device";id:string}|{kind:"account";type:"mohamed"|"external"}|null>(null);
@@ -696,12 +697,16 @@ export default function App() {
       setDrinkAccountError("الحساب ده مش مفتوح حاليًا. حدّث الصفحة وحاول مرة أخرى.");
       return;
     }
-    setDrinkAccountSaving(true);setDrinkAccountError("");
+    setDrinkAccountSaving(true);setDrinkAccountError("");setDrinkAccountNotice("");
     const {error}=await supabase.from("drink_accounts").update({closed_at:new Date().toISOString()}).eq("id",account.id).is("closed_at",null);
     if(error) {
       setDrinkAccountError("تعذر إغلاق الحساب. الطلبات محفوظة كما هي، حاول مرة أخرى.");
     } else {
       setDrinkAccounts(old=>({...old,[type]:null}));
+      setDrinkAccountOrders(old=>({...old,[type]:[]}));
+      setDrinkAccountNotice(type==="mohamed"
+        ?"تم حفظ حساب محمد الحلاق وإغلاقه. الحساب الجديد هيبدأ مع أول إضافة جاية."
+        :"تم حفظ الحساب الخارجي وإغلاقه. الحساب الجديد هيبدأ مع أول إضافة جاية.");
       setDrinkAccountClosingReview(null);
     }
     setDrinkAccountSaving(false);
@@ -1386,6 +1391,7 @@ export default function App() {
 
           <div className="devices-intro"><div><h2>حسابات المشروبات المستقلة</h2><p>اختار المشروب من المنيو واضغط عليه لإضافته — من غير كتابة أو تايم.</p></div><span>حسابات منفصلة عن الرومات</span></div>
           {drinkAccountError&&<div className="device-error" role="alert">{drinkAccountError}</div>}
+          {drinkAccountNotice&&<div className="drink-account-notice" role="status">{drinkAccountNotice}</div>}
           <div className="devices-grid drink-account-grid">
             {([{type:"mohamed",title:"محمد الحلاق",subtitle:"حساب مفتوح بدون مدة زمنية"},{type:"external",title:"خارجي",subtitle:"طلبات المشروبات التي تخرج خارج المكان"}] as const).map(({type,title,subtitle})=>{
               const account=drinkAccounts[type];
