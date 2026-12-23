@@ -1611,6 +1611,9 @@ export default function App() {
       try {
         const actorId = await getDesktopActorUserId();
         if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
+        if (!manual && typeof product.stock === "number" && quantity > product.stock) {
+          throw new Error("الكمية المطلوبة أكبر من الرصيد المحلي المتاح ("+product.stock+").");
+        }
         const row = {
           id: newLocalUUID(),
           product_id: manual ? null : product.id,
@@ -1620,7 +1623,13 @@ export default function App() {
           notes: saleNotes.trim() || null, created_by: actorId,
           created_at: new Date().toISOString()
         };
-        await queueDesktopOfflineChange("sales","insert",row);
+        const productStockSnapshot = !manual && typeof product.stock === "number"
+          ? [{table:"products",operation:"update" as const,payload:{id:product.id,stock:Math.max(0,product.stock-quantity)}}]
+          : [];
+        await queueDesktopOfflineChange("sales","insert",row,productStockSnapshot);
+        if (!manual && typeof product.stock === "number") {
+          setSaleProducts(old=>old.map(item=>item.id===product.id?{...item,stock:Math.max(0,Number(item.stock)-quantity)}:item));
+        }
         setSales(old => [row, ...old]);
         setSaleManualName(""); setSaleManualAmount(""); setSaleQuantity("1");
         setSaleNotes(""); setSaleProductId("__manual__"); setSalesView("history");
@@ -1648,6 +1657,18 @@ export default function App() {
         : "تعذر حفظ البيع. راجع البيانات وحاول مرة أخرى.");
     } else {
       setSales(old => [data, ...old]);
+      if (!manual && typeof product.stock === "number") {
+        const nextProducts=saleProducts.map(item=>item.id===product.id?{...item,stock:Math.max(0,Number(item.stock)-quantity)}:item);
+        setSaleProducts(nextProducts);
+        if (isTauriDesktop()) {
+          try { await saveLocalTableSnapshot("products",nextProducts); }
+          catch (cacheError) { console.warn("BeBo product stock cache failed",cacheError); }
+        }
+      }
+      if (isTauriDesktop()) {
+        try { await saveLocalTableSnapshot("sales",[data,...sales]); }
+        catch (cacheError) { console.warn("BeBo online sale cache failed",cacheError); }
+      }
       setSaleManualName("");
       setSaleManualAmount("");
       setSaleQuantity("1");
