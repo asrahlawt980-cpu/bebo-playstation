@@ -1118,7 +1118,7 @@ export default function App() {
       if(rows.length!==drafts.length)throw new Error("menu_item_unavailable");
       let savedRows = rows;
       if (isDesktopNetworkOffline()) {
-        for (const row of rows) await queueDesktopOfflineChange("drink_account_orders","insert",row);
+        await queueDesktopOfflineBatch(rows.map(row=>({table:"drink_account_orders",operation:"insert" as const,payload:row})));
       } else {
         const {data,error}=await supabase.from("drink_account_orders").insert(rows).select("*");
         if(error)throw error;
@@ -1765,7 +1765,7 @@ export default function App() {
           }]:[];
         });
         if(rows.length!==drafts.length) throw new Error("فيه صنف لم يعد متاحًا في المنيو.");
-        for (const row of rows) await queueDesktopOfflineChange("session_orders","insert",row);
+        await queueDesktopOfflineBatch(rows.map(row=>({table:"session_orders",operation:"insert" as const,payload:row})));
         setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),...rows]}));
         setDrinkDrafts(old=>({...old,[deviceId]:[]}));
         setDrinkReviewOpen(false);
