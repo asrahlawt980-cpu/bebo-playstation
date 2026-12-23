@@ -605,3 +605,32 @@ footer {
 .manual-add-total strong{color:#8ce1b5;font-size:19px}
 .manual-addition-modal .duration-actions{margin-top:0}
 @media(max-width:480px){.manual-addition-modal{padding:16px}}
+
+
+/* Simple add-item dialogs */
+.simple-add-launch,.fridge-add-launch{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;margin:14px 0;background:linear-gradient(120deg,#10253a,#0d1b2b);border:1px solid #29445f;border-radius:13px}
+.simple-add-launch>div,.fridge-add-launch>div{display:grid;gap:4px}
+.simple-add-launch strong,.fridge-add-launch h3{margin:0;color:#eef6ff;font-size:14px}
+.simple-add-launch small,.fridge-add-launch p{margin:0;color:#8ea4bc;font-size:11px;line-height:1.6}
+.simple-add-launch>button,.fridge-add-launch>button{flex:0 0 auto;padding:11px 16px;border:1px solid #287fb4;border-radius:10px;background:linear-gradient(135deg,#14517b,#103653);color:#e4f5ff;font:inherit;font-size:12px;font-weight:850;cursor:pointer}
+.simple-add-launch>button:hover,.fridge-add-launch>button:hover{filter:brightness(1.12)}
+.simple-item-modal{width:min(100%,440px);max-height:90vh;overflow:auto;display:grid;gap:13px;padding:22px;background:#101b2b;border:1px solid #31506f;border-radius:18px;box-shadow:0 24px 90px #000b;color:#edf5ff}
+.simple-fridge-modal{width:min(100%,500px)}
+.simple-item-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:3px}
+.simple-item-modal-head>div{display:grid;gap:4px}
+.simple-item-modal-head span{color:#65baff;font-size:9px;font-weight:900;letter-spacing:1.4px}
+.simple-item-modal-head h2{margin:0;color:#f1f7ff;font-size:20px}
+.simple-item-modal-head p{margin:0;color:#91a6bd;font-size:11px;line-height:1.6}
+.simple-item-modal-head>button{flex:0 0 34px;width:34px;height:34px;border:1px solid #3b506a;border-radius:9px;background:#17263a;color:#d9e8f8;font-size:23px;line-height:1;cursor:pointer}
+.simple-item-modal>label,.simple-fridge-pair label{display:grid;gap:7px;color:#c6d5e6;font-size:11px;font-weight:800}
+.simple-item-modal label small{color:#7891aa;font-size:10px;font-weight:500}
+.simple-item-modal input,.simple-item-modal select{width:100%;min-width:0;padding:12px 13px;background:#080f1a;border:1px solid #2a3e56;border-radius:10px;color:#eaf3ff;font:inherit;font-size:12px;outline:none}
+.simple-item-modal input:focus,.simple-item-modal select:focus{border-color:#398ac0;box-shadow:0 0 0 3px #398ac022}
+.simple-fridge-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.simple-item-modal-actions{display:grid;grid-template-columns:1fr 1.45fr;gap:10px;margin-top:3px}
+.simple-item-modal-actions button{padding:12px;border-radius:10px;font:inherit;font-size:12px;font-weight:850;cursor:pointer}
+.simple-item-cancel{border:1px solid #465a72;background:#1b293b;color:#e0eaf5}
+.simple-item-save{border:1px solid #287fb4;background:#0d3b5f;color:#d5edff}
+.simple-item-modal-actions button:disabled,.simple-item-modal-head>button:disabled{opacity:.55;cursor:wait}
+.simple-item-footnote{color:#7891aa;font-size:10px;line-height:1.6}
+@media(max-width:520px){.simple-add-launch,.fridge-add-launch{align-items:stretch;flex-direction:column}.simple-add-launch>button,.fridge-add-launch>button{width:100%}.simple-item-modal{padding:17px}.simple-fridge-pair{grid-template-columns:1fr}}
