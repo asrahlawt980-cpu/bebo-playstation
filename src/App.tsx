@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges, upsertLocalCacheRows } from "./lib/desktopOffline";
+import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges, upsertLocalCacheRows, applyLocalChangeToSnapshot } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -1377,6 +1377,8 @@ export default function App() {
     }else{
       setDesktopCloudUnavailable(false);
       setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
+      try{await applyLocalChangeToSnapshot({table:"drink_account_orders",operation:"delete",payload:{id:order.id}});}
+      catch(cacheError){console.warn("BeBo drink order cache delete failed",cacheError);}
     }
   }
 
@@ -2315,6 +2317,8 @@ export default function App() {
     }else{
       setDesktopCloudUnavailable(false);
       setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
+      try{await applyLocalChangeToSnapshot({table:"session_orders",operation:"delete",payload:{id:orderId}});}
+      catch(cacheError){console.warn("BeBo room order cache delete failed",cacheError);}
     }
   }
 
