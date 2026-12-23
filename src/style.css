@@ -634,3 +634,7 @@ footer {
 .simple-item-modal-actions button:disabled,.simple-item-modal-head>button:disabled{opacity:.55;cursor:wait}
 .simple-item-footnote{color:#7891aa;font-size:10px;line-height:1.6}
 @media(max-width:520px){.simple-add-launch,.fridge-add-launch{align-items:stretch;flex-direction:column}.simple-add-launch>button,.fridge-add-launch>button{width:100%}.simple-item-modal{padding:17px}.simple-fridge-pair{grid-template-columns:1fr}}
+
+
+.saved-username-wrap select{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:#dce9f8;font:inherit;font-size:13px;cursor:pointer}
+.saved-username-wrap select option{background:#101b2b;color:#edf5ff}
