@@ -994,3 +994,13 @@ html[data-bebo-theme="midnight"] .theme-toggle-button:hover{border-color:#54dce7
 .backup-warning p{margin:0;font-size:10px;line-height:1.9}
 @media(max-width:760px){.backup-main-card{grid-template-columns:auto minmax(0,1fr);gap:14px;padding:17px}.backup-download-button{grid-column:1/-1;width:100%}.backup-info-grid{grid-template-columns:1fr}.backup-main-copy h3{font-size:16px}}
 @media(max-width:390px){.backup-main-card{grid-template-columns:1fr}.backup-icon{width:54px;height:54px}.backup-download-button{grid-column:auto}}
+
+
+/* Desktop local storage readiness — sync/offline transaction mode is a separate phase. */
+.desktop-storage-indicator{font-size:10px;color:#a5d9ff;background:rgba(22,75,108,.24);border:1px solid rgba(72,178,219,.34);padding:6px 11px;border-radius:20px;white-space:nowrap}
+.desktop-storage-indicator:before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#54c7ee;margin-left:7px}
+.desktop-storage-indicator.loading{color:#f3d28d;border-color:rgba(243,210,141,.35);background:rgba(120,83,24,.2)}
+.desktop-storage-indicator.loading:before{background:#e7b84e}
+.desktop-storage-indicator.error{color:#ffaaaa;border-color:rgba(255,110,110,.35);background:rgba(120,24,24,.2)}
+.desktop-storage-indicator.error:before{background:#ff6868}
+@media(max-width:720px){.desktop-storage-indicator{display:none}}
