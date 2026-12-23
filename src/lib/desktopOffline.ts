@@ -148,6 +148,11 @@ export async function queueLocalChangeWithSnapshot(input: {
   payload: Record<string, unknown>;
   actorUserId: string;
   idempotencyKey?: string;
+  additionalSnapshots?: Array<{
+    table: string;
+    operation: QueueOperation;
+    payload: Record<string, unknown>;
+  }>;
 }): Promise<{ id: string; idempotencyKey: string }> {
   if (!OFFLINE_TABLES.has(input.table)) throw new Error("table_not_allowed_for_offline_queue");
   if (!input.actorUserId.trim()) throw new Error("offline_actor_required");
@@ -185,25 +190,34 @@ export async function queueLocalChangeWithSnapshot(input: {
       throw new Error("local_idempotency_key_reused_with_different_payload");
     }
 
-    if (input.operation === "delete") {
-      await db.execute(
-        "DELETE FROM local_cached_records WHERE table_name = $1 AND record_id = $2",
-        [input.table, recordId]
-      );
-    } else {
-      let cachedPayload = input.payload;
-      if (input.operation === "update") {
-        const existingCache = await db.select<Array<{ payload_json: string }>>(
-          "SELECT payload_json FROM local_cached_records WHERE table_name = $1 AND record_id = $2",
-          [input.table, recordId]
+    const snapshotChanges = [
+      { table: input.table, operation: input.operation, payload: input.payload },
+      ...(input.additionalSnapshots || [])
+    ];
+    for (const change of snapshotChanges) {
+      if (!OFFLINE_TABLES.has(change.table)) throw new Error("table_not_allowed_for_local_cache");
+      const snapshotId = typeof change.payload.id === "string" ? change.payload.id : null;
+      if (!snapshotId) throw new Error("local_change_record_id_required");
+      if (change.operation === "delete") {
+        await db.execute(
+          "DELETE FROM local_cached_records WHERE table_name = $1 AND record_id = $2",
+          [change.table, snapshotId]
         );
-        if (!existingCache[0]) throw new Error("local_cached_record_not_found");
-        cachedPayload = { ...JSON.parse(existingCache[0].payload_json), ...input.payload };
+      } else {
+        let cachedPayload = change.payload;
+        if (change.operation === "update") {
+          const existingCache = await db.select<Array<{ payload_json: string }>>(
+            "SELECT payload_json FROM local_cached_records WHERE table_name = $1 AND record_id = $2",
+            [change.table, snapshotId]
+          );
+          if (!existingCache[0]) throw new Error("local_cached_record_not_found");
+          cachedPayload = { ...JSON.parse(existingCache[0].payload_json), ...change.payload };
+        }
+        await db.execute(
+          "INSERT OR REPLACE INTO local_cached_records (table_name, record_id, payload_json, cached_at) VALUES ($1,$2,$3,$4)",
+          [change.table, snapshotId, JSON.stringify(cachedPayload), createdAt]
+        );
       }
-      await db.execute(
-        "INSERT OR REPLACE INTO local_cached_records (table_name, record_id, payload_json, cached_at) VALUES ($1,$2,$3,$4)",
-        [input.table, recordId, JSON.stringify(cachedPayload), createdAt]
-      );
     }
     await db.execute("COMMIT");
     return { id: queued.id, idempotencyKey };
