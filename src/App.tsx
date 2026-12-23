@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { initializeDesktopOfflineStore, isTauriDesktop, saveLocalTableSnapshot } from "./lib/desktopOffline";
+import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -378,8 +378,45 @@ export default function App() {
     Promise.resolve(supabase.from("devices").select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").order("name"))
       .then(async ({data,error}) => {
         if (!alive) return;
-        if (error) setDeviceError("تعذر تحميل الأجهزة: " + error.message + (error.code ? " (كود: " + error.code + ")" : ""));
-        else {
+        if (error) {
+          if (isTauriDesktop()) {
+            try {
+              const [cachedDevices, cachedSessions, cachedOrders] = await Promise.all([
+                readLocalTableSnapshot<any>("devices"),
+                readLocalTableSnapshot<any>("device_sessions"),
+                readLocalTableSnapshot<any>("session_orders")
+              ]);
+              const rows = [...cachedDevices].sort((a:any,b:any) => {
+                const aName = String(a.name || "").trim().toUpperCase();
+                const bName = String(b.name || "").trim().toUpperCase();
+                const aVip = /\\bVIP\\b/.test(aName);
+                const bVip = /\\bVIP\\b/.test(bName);
+                if (aVip !== bVip) return aVip ? 1 : -1;
+                const aPs = aName.match(/^PS\\s*([0-9]+)$/);
+                const bPs = bName.match(/^PS\\s*([0-9]+)$/);
+                if (aPs && bPs) return Number(aPs[1]) - Number(bPs[1]);
+                if (aPs) return -1;
+                if (bPs) return 1;
+                return aName.localeCompare(bName, "en", { numeric: true });
+              });
+              setDevices(rows);
+              setDevicePrices(Object.fromEntries(rows.map((d:any)=>[d.id,String(d.hourly_rate)])));
+              setSessionMode(Object.fromEntries(rows.map((d:any)=>[d.id,"open"])));
+              setSessionMinutes(Object.fromEntries(rows.map((d:any)=>[d.id,"60"])));
+              const openSessions = cachedSessions.filter((x:any)=>!x.ended_at);
+              setActiveSessions(Object.fromEntries(openSessions.map((x:any)=>[x.device_id,x])));
+              const openIds = new Set(openSessions.map((x:any)=>x.id));
+              const grouped:Record<string,any[]> = {};
+              cachedOrders.filter((o:any)=>openIds.has(o.session_id)).forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
+              setSessionOrders(grouped);
+              setDeviceError("الاتصال بالسحابة غير متاح. تم عرض آخر نسخة محفوظة من الأجهزة والجلسات للقراءة فقط؛ لا تبدأ أو تغلق جلسات حتى عودة الإنترنت.");
+            } catch (cacheError) {
+              setDeviceError("تعذر الاتصال بالسحابة أو قراءة النسخة المحلية. اتصل بالإنترنت ثم حدّث الصفحة.");
+            }
+          } else {
+            setDeviceError("تعذر تحميل الأجهزة: " + error.message + (error.code ? " (كود: " + error.code + ")" : ""));
+          }
+        } else {
           const rows = [...(data || [])].sort((a:any,b:any) => {
             const aName = String(a.name || "").trim().toUpperCase();
             const bName = String(b.name || "").trim().toUpperCase();
