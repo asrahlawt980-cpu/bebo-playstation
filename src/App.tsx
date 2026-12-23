@@ -53,6 +53,7 @@ export default function App() {
   const [devices, setDevices] = useState<{id:string;name:string;hourly_rate:number;status:string;session_started_at?:string|null;session_mode?:string|null;session_end_at?:string|null}[]>([]);
   const [deviceLoading, setDeviceLoading] = useState(false);
   const [deviceError, setDeviceError] = useState("");
+  const [deviceOfflineReadOnly, setDeviceOfflineReadOnly] = useState(false);
   const [savingDevice, setSavingDevice] = useState<string | null>(null);
   const [devicePrices, setDevicePrices] = useState<Record<string,string>>({});
   const [deviceAddModalOpen, setDeviceAddModalOpen] = useState(false);
@@ -183,6 +184,12 @@ export default function App() {
   const isDesktopApp = desktopStorageStatus !== "browser";
   const isOwner = profile?.role === "owner";
   const isAdmin = profile?.role === "owner" || profile?.role === "admin";
+
+  function ensureDeviceOnlineForWrite(): boolean {
+    if (!deviceOfflineReadOnly) return true;
+    setDeviceError("أنت تعمل على آخر نسخة محفوظة محليًا للقراءة فقط. لا يمكن تعديل الأجهزة أو الجلسات حتى يعود الاتصال وتُحدّث البيانات.");
+    return false;
+  }
 
   useEffect(() => {
     if (!profile) return;
@@ -375,16 +382,19 @@ export default function App() {
     let alive = true;
     setDeviceLoading(true);
     setDeviceError("");
+    setDeviceOfflineReadOnly(false);
     Promise.resolve(supabase.from("devices").select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").order("name"))
       .then(async ({data,error}) => {
         if (!alive) return;
         if (error) {
+          setDeviceOfflineReadOnly(true);
           if (isTauriDesktop()) {
             try {
-              const [cachedDevices, cachedSessions, cachedOrders] = await Promise.all([
+              const [cachedDevices, cachedSessions, cachedOrders, cachedMenu] = await Promise.all([
                 readLocalTableSnapshot<any>("devices"),
                 readLocalTableSnapshot<any>("device_sessions"),
-                readLocalTableSnapshot<any>("session_orders")
+                readLocalTableSnapshot<any>("session_orders"),
+                readLocalTableSnapshot<any>("bebo_menu")
               ]);
               const rows = [...cachedDevices].sort((a:any,b:any) => {
                 const aName = String(a.name || "").trim().toUpperCase();
@@ -409,8 +419,11 @@ export default function App() {
               const grouped:Record<string,any[]> = {};
               cachedOrders.filter((o:any)=>openIds.has(o.session_id)).forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
               setSessionOrders(grouped);
+              setMenuItems(cachedMenu);
+              setMenuPrices(Object.fromEntries(cachedMenu.map((x:any)=>[x.id,String(x.price)])));
               setDeviceError("الاتصال بالسحابة غير متاح. تم عرض آخر نسخة محفوظة من الأجهزة والجلسات للقراءة فقط؛ لا تبدأ أو تغلق جلسات حتى عودة الإنترنت.");
             } catch (cacheError) {
+              setDeviceOfflineReadOnly(true);
               setDeviceError("تعذر الاتصال بالسحابة أو قراءة النسخة المحلية. اتصل بالإنترنت ثم حدّث الصفحة.");
             }
           } else {
@@ -441,35 +454,60 @@ export default function App() {
           const dependencyErrors: { name: string; error: any }[] = [];
           if (sessionsResult.error) dependencyErrors.push({ name: "الجلسات المفتوحة", error: sessionsResult.error });
           if (menuResult.error) dependencyErrors.push({ name: "منيو بيبو", error: menuResult.error });
-          if (dependencyErrors.length) {
-            setDeviceError("تم تحميل الأجهزة، لكن تعذر تحميل: " + dependencyErrors.map(({ name, error }) => name + ": " + error.message + (error.code ? " (كود: " + error.code + ")" : "")).join(" | "));
+
+          let sessionRows:any[] = sessionsResult.data || [];
+          let menu:any[] = menuResult.data || [];
+          if (isTauriDesktop() && sessionsResult.error) {
+            try { sessionRows = await readLocalTableSnapshot<any>("device_sessions"); }
+            catch { /* Keep the app safe with an empty read-only session list if no local snapshot exists. */ }
           }
-          const sessionRows = sessionsResult.data || [];
-          const sessionMap = Object.fromEntries(sessionRows.map((x:any)=>[x.device_id,x]));
+          if (isTauriDesktop() && menuResult.error) {
+            try { menu = await readLocalTableSnapshot<any>("bebo_menu"); }
+            catch { /* Menu will remain empty until cloud access returns. */ }
+          }
+
+          const sessionMap = Object.fromEntries(sessionRows.filter((x:any)=>!x.ended_at).map((x:any)=>[x.device_id,x]));
           setActiveSessions(sessionMap);
-          const menu = menuResult.data || [];
           setMenuItems(menu);
           setMenuPrices(Object.fromEntries(menu.map((x:any)=>[x.id,String(x.price)])));
+
           let orderRows:any[] = [];
           let orderLoadError:any = null;
-          if (sessionRows.length && !sessionsResult.error) {
+          if (sessionsResult.error && isTauriDesktop()) {
+            try { orderRows = await readLocalTableSnapshot<any>("session_orders"); }
+            catch { orderRows = []; }
+            orderLoadError = sessionsResult.error;
+          } else if (sessionRows.length) {
             const orderResult = await supabase.from("session_orders").select("*")
               .in("session_id",sessionRows.map((x:any)=>x.id)).order("created_at");
             orderRows = orderResult.data || [];
             orderLoadError = orderResult.error;
-            const grouped:Record<string,any[]> = {};
-            orderRows.forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
-            setSessionOrders(grouped);
-          } else if (!sessionRows.length) {
-            setSessionOrders({});
+            if (orderLoadError && isTauriDesktop()) {
+              try { orderRows = await readLocalTableSnapshot<any>("session_orders"); }
+              catch { orderRows = []; }
+            }
+          }
+          const openIds = new Set(sessionRows.filter((x:any)=>!x.ended_at).map((x:any)=>x.id));
+          const grouped:Record<string,any[]> = {};
+          orderRows.filter((o:any)=>openIds.has(o.session_id)).forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
+          setSessionOrders(grouped);
+
+          const hasCloudReadFailure = Boolean(sessionsResult.error || menuResult.error || orderLoadError);
+          setDeviceOfflineReadOnly(hasCloudReadFailure);
+          if (dependencyErrors.length || orderLoadError) {
+            const names = dependencyErrors.map(({ name, error }) => name + ": " + error.message);
+            if (orderLoadError) names.push("طلبات الجلسات: " + orderLoadError.message);
+            setDeviceError("تم تحميل الأجهزة، لكن بعض البيانات لم تصل من السحابة. " +
+              (isTauriDesktop() ? "تم استخدام آخر نسخة محفوظة محليًا للقراءة فقط." : names.join(" | ")));
           }
 
-          // Phase 1: mirror successful cloud reads into the local SQLite cache.
-          // This does not redirect writes or enable offline operation yet.
+          // Cache only complete, successful cloud reads. Never replace a good
+          // local snapshot with an empty array produced by a failed request.
           if (isTauriDesktop()) {
             const cacheTasks:Promise<void>[] = [];
-            if (!error) cacheTasks.push(saveLocalTableSnapshot("devices", rows));
+            cacheTasks.push(saveLocalTableSnapshot("devices", rows));
             if (!sessionsResult.error) cacheTasks.push(saveLocalTableSnapshot("device_sessions", sessionRows));
+            if (!menuResult.error) cacheTasks.push(saveLocalTableSnapshot("bebo_menu", menu));
             if (!sessionsResult.error && !orderLoadError) cacheTasks.push(saveLocalTableSnapshot("session_orders", orderRows));
             try { await Promise.all(cacheTasks); }
             catch (cacheError) { console.warn("BeBo local snapshot cache failed", cacheError); }
@@ -1148,6 +1186,7 @@ export default function App() {
   }
 
   async function addDevice() {
+    if (!ensureDeviceOnlineForWrite()) return;
     const name=newDeviceName.trim().toUpperCase();
     const hourlyRate=Number(newDeviceRate);
     if(!name) {setDeviceError("اكتب اسم الجهاز.");return;}
@@ -1178,6 +1217,7 @@ export default function App() {
   }
 
   async function saveDevice(deviceId:string) {
+    if (!ensureDeviceOnlineForWrite()) return;
     const value = Number(devicePrices[deviceId]);
     if (!Number.isFinite(value) || value < 1) { setDeviceError("اكتب سعرًا صحيحًا أكبر من صفر."); return; }
     setSavingDevice(deviceId); setDeviceError("");
@@ -1188,6 +1228,7 @@ export default function App() {
   }
 
   async function changeDeviceStatus(deviceId:string,status:string) {
+    if (!ensureDeviceOnlineForWrite()) return;
     setDeviceError("");
     const {data,error} = await supabase.from("devices").update(status==="available"?{status,session_started_at:null,session_mode:null,session_end_at:null}:{status}).eq("id",deviceId).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
     if(error) setDeviceError("تعذر تحديث حالة الجهاز.");
@@ -1195,6 +1236,7 @@ export default function App() {
   }
 
   async function startDeviceSession(device:any) {
+    if (!ensureDeviceOnlineForWrite()) return;
     const mode = sessionMode[device.id] || "open";
     const minutes = Number(sessionMinutes[device.id] || 60);
     if (mode === "timed" && (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440)) {
@@ -1226,6 +1268,7 @@ export default function App() {
   }
 
   async function pauseDeviceSession(device:any) {
+    if (!ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     if(!session || session.paused_at) return;
     const pausedAt=new Date().toISOString();
@@ -1239,6 +1282,7 @@ export default function App() {
   }
 
   async function resumeDeviceSession(device:any) {
+    if (!ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     if(!session?.paused_at) return;
     const now=Date.now();
@@ -1258,6 +1302,7 @@ export default function App() {
   }
 
   async function convertSessionToTimed(device:any, selectedMinutes?:number) {
+    if (!ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     const minutes=Number(selectedMinutes??sessionConvertMinutes[device.id]??60);
     if(!session || !Number.isInteger(minutes) || minutes<1 || minutes>1440){
@@ -1281,6 +1326,7 @@ export default function App() {
   }
 
   async function addDrink(deviceId:string) {
+    if (!ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[deviceId];
     const drafts=drinkDrafts[deviceId]||[];
     if(!session || drafts.length===0) { setDeviceError("اختار مشروب واحد على الأقل."); return; }
@@ -1397,6 +1443,7 @@ export default function App() {
   }
 
   async function finishDeviceSession(device:any) {
+    if (!ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     if(!session){setDeviceError("سجل الجلسة غير موجود. حدّث الصفحة وحاول مرة أخرى.");return;}
     if(pendingInvoice?.sessionId===session.id) return;
@@ -1412,6 +1459,7 @@ export default function App() {
   }
 
   async function confirmCloseSession() {
+    if (!ensureDeviceOnlineForWrite()) return;
     if(!pendingInvoice) return;
     const discount=Number(invoiceDiscount);
     if(!Number.isFinite(discount)||discount<0||discount>pendingInvoice.totalCharge) {
