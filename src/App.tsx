@@ -1252,7 +1252,14 @@ export default function App() {
     let closeError: any = null;
     if (isDesktopNetworkOffline()) {
       try {
-        await queueDesktopOfflineChange("drink_accounts","update",{id:account.id,closed_at:closedAt});
+        const archivedAccount={...account,closed_at:closedAt};
+        const archivedOrders=(drinkAccountOrders[type]||[]).map((order:any)=>({
+          table:"drink_account_orders_archive" as const,operation:"insert" as const,payload:order
+        }));
+        await queueDesktopOfflineChange("drink_accounts","update",{id:account.id,closed_at:closedAt},[
+          {table:"drink_accounts_archive",operation:"insert",payload:archivedAccount},
+          ...archivedOrders
+        ]);
       } catch (error) { closeError = error; }
     } else {
       const {error}=await supabase.from("drink_accounts").update({closed_at:closedAt}).eq("id",account.id).is("closed_at",null);
@@ -2120,9 +2127,14 @@ export default function App() {
           id:pendingInvoice.deviceId,status:"available",
           session_started_at:null,session_mode:null,session_end_at:null
         };
-        await queueDesktopOfflineChange("device_sessions","update",closedSession,[{
-          table:"devices",operation:"update",payload:availableDevice
-        }]);
+        const archivedOrders=(pendingInvoice.orders||[]).map((order:any)=>({
+          table:"session_orders_archive" as const,operation:"insert" as const,payload:order
+        }));
+        await queueDesktopOfflineChange("device_sessions","update",closedSession,[
+          {table:"devices",operation:"update",payload:availableDevice},
+          {table:"device_sessions_archive",operation:"insert",payload:closedSession},
+          ...archivedOrders
+        ]);
         setDevices(old=>old.map(d=>d.id===pendingInvoice.deviceId?{...d,...availableDevice}:d));
         setActiveSessions(old=>{const next={...old};delete next[pendingInvoice.deviceId];return next;});
         setClosedInvoice({...pendingInvoice,discountAmount:discount,discountReason:invoiceDiscountReason.trim(),totalCharge:netTotal});
