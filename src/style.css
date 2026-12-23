@@ -827,3 +827,145 @@ footer {
 .archive-filters .archive-search-label input{width:100%;min-width:180px}
 .archive-filters>button{padding:9px 13px;border:1px solid #36516c;border-radius:9px;background:#162b40;color:#c7dcee;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
 @media(max-width:600px){.archive-filters,.archive-filters label{align-items:stretch;flex-direction:column}.archive-filters .archive-search-label{min-width:0}.archive-filters .archive-search-label input{width:100%;min-width:0}.archive-filters>button{width:100%}}
+
+
+html[data-bebo-theme="midnight"]{
+  color:#f5f7ff;
+  background:#0c0e1d;
+  --bebo-bg:#0c0e1d;
+  --bebo-sidebar:#0d1022;
+  --bebo-panel:#151c34;
+  --bebo-panel-deep:#10162b;
+  --bebo-border:#2b3653;
+  --bebo-cyan:#35d7e7;
+  --bebo-blue:#38bfff;
+  --bebo-purple:#7446ee;
+}
+html[data-bebo-theme="midnight"] body{background:#0c0e1d;color:#f5f7ff}
+html[data-bebo-theme="midnight"] .login-page{background:radial-gradient(ellipse at 20% 18%,#241446 0%,#111329 54%,#080a14 100%)}
+html[data-bebo-theme="midnight"] .glow-one{background:#20d8e8;opacity:.2}
+html[data-bebo-theme="midnight"] .glow-two{background:#7548ed;opacity:.27}
+html[data-bebo-theme="midnight"] .login-card{border-color:#303956;background:linear-gradient(145deg,#171d36f5,#0e1428f8);box-shadow:0 25px 90px #000b,0 0 36px #31cce51c}
+html[data-bebo-theme="midnight"] .brand-icon{border-color:#22b9d0;background:linear-gradient(145deg,#123d56,#30206c);color:#54e9f3;box-shadow:0 0 30px #22c9df45}
+html[data-bebo-theme="midnight"] .brand-zap{background:linear-gradient(135deg,#31c8f1,#7546ee);color:#fff}
+html[data-bebo-theme="midnight"] .brand-name span{color:#35dce9}
+html[data-bebo-theme="midnight"] .brand-subtitle{color:#929bb7}
+html[data-bebo-theme="midnight"] .welcome p, html[data-bebo-theme="midnight"] form label{color:#b0bad0}
+html[data-bebo-theme="midnight"] .input-wrap{border-color:#35415f;background:#0b1123;color:#45d9e8}
+html[data-bebo-theme="midnight"] .input-wrap:focus-within{border-color:#31c9dc;box-shadow:0 0 0 3px #31c9dc20}
+html[data-bebo-theme="midnight"] .input-wrap input::placeholder{color:#77839f}
+html[data-bebo-theme="midnight"] .login-button{background:linear-gradient(100deg,#39c7f5 0%,#477cf4 52%,#7942ed 100%);box-shadow:0 8px 26px #477cf44a}
+html[data-bebo-theme="midnight"] .login-button:hover{box-shadow:0 10px 32px #38c8f566}
+html[data-bebo-theme="midnight"] .text-button{color:#48d8e8}
+html[data-bebo-theme="midnight"] .text-button:hover{color:#a5f5fb}
+html[data-bebo-theme="midnight"] .dashboard{background:#0c0e1d;color:#f5f7ff}
+html[data-bebo-theme="midnight"] .sidebar{background:#0d1022;border-left-color:#222b47}
+html[data-bebo-theme="midnight"] .side-brand{border-bottom-color:#252f4d}
+html[data-bebo-theme="midnight"] .side-brand-icon{background:linear-gradient(145deg,#123e59,#31206b);color:#45e0eb}
+html[data-bebo-theme="midnight"] .side-brand b span{color:#35dce9}
+html[data-bebo-theme="midnight"] .side-brand small{color:#858eaa}
+html[data-bebo-theme="midnight"] .side-caption{color:#78839f}
+html[data-bebo-theme="midnight"] .nav-item{color:#aeb6cc}
+html[data-bebo-theme="midnight"] .nav-item.active, html[data-bebo-theme="midnight"] .nav-item:hover{background:linear-gradient(105deg,#302064 0%,#12384b 100%);border-color:#287f97;color:#fff;box-shadow:0 0 18px #1bbbd21a}
+html[data-bebo-theme="midnight"] .avatar{background:#183b59;color:#58deeb}
+html[data-bebo-theme="midnight"] .topbar{border-bottom-color:#222b46}
+html[data-bebo-theme="midnight"] .topbar-actions{color:#b6c0d6}
+html[data-bebo-theme="midnight"] .dashboard-welcome{border-color:#34436a;background:radial-gradient(ellipse at 15% 50%,#29205a 0%,#171a36 58%,#11172d 100%)}
+html[data-bebo-theme="midnight"] .dashboard-welcome span, html[data-bebo-theme="midnight"] .welcome-gamepad{color:#45dce9}
+html[data-bebo-theme="midnight"] .dashboard-welcome p{color:#a8b3cb}
+html[data-bebo-theme="midnight"] .stat-card, html[data-bebo-theme="midnight"] .quick-card, html[data-bebo-theme="midnight"] .coming-panel{background:#151c34;border-color:#2b3653}
+html[data-bebo-theme="midnight"] .stat-card>svg, html[data-bebo-theme="midnight"] .quick-card>svg{color:#45d5e5}
+html[data-bebo-theme="midnight"] .stat-card span, html[data-bebo-theme="midnight"] .quick-card small{color:#aab6ce}
+html[data-bebo-theme="midnight"] .quick-card{color:#f0f4ff}
+html[data-bebo-theme="midnight"] .quick-card:hover{border-color:#27b9ce;box-shadow:0 0 18px #20b8d01c}
+html[data-bebo-theme="midnight"] .coming-panel{color:#47d5e6}
+html[data-bebo-theme="midnight"] .coming-panel h2{color:#f5f7ff}
+html[data-bebo-theme="midnight"] .coming-panel p{color:#aab6cc}
+html[data-bebo-theme="midnight"] .coming-panel button{border-color:#288ca3;background:linear-gradient(110deg,#123d54,#302064);color:#dffcff}
+html[data-bebo-theme="midnight"] .devices-intro>span{background:#123345;border-color:#1f7184;color:#7beaf1}
+html[data-bebo-theme="midnight"] .device-card, html[data-bebo-theme="midnight"] .menu-admin-panel, html[data-bebo-theme="midnight"] .sales-entry-panel, html[data-bebo-theme="midnight"] .sales-history-panel, html[data-bebo-theme="midnight"] .fridge-panel{background:#151c34;border-color:#2b3653}
+html[data-bebo-theme="midnight"] .device-card{box-shadow:0 8px 25px #0002}
+html[data-bebo-theme="midnight"] .device-card h3, html[data-bebo-theme="midnight"] .menu-admin-head h3, html[data-bebo-theme="midnight"] .sales-panel-title h3{color:#f5f7ff}
+html[data-bebo-theme="midnight"] .device-card>p, html[data-bebo-theme="midnight"] .device-price-edit b{color:#a6b2ca}
+html[data-bebo-theme="midnight"] .device-icon, html[data-bebo-theme="midnight"] .device-card .device-icon{background:linear-gradient(145deg,#123d51,#172c50);border:1px solid #147f91;color:#62e4ed;box-shadow:0 0 16px #18b8c91b}
+html[data-bebo-theme="midnight"] .device-price-edit input, html[data-bebo-theme="midnight"] .sales-form-grid input, html[data-bebo-theme="midnight"] .sales-form-grid select, html[data-bebo-theme="midnight"] .fridge-add-grid input, html[data-bebo-theme="midnight"] .fridge-add-grid select, html[data-bebo-theme="midnight"] .fridge-toolbar input, html[data-bebo-theme="midnight"] .ledger-filters input, html[data-bebo-theme="midnight"] .device-card select{background:#0c1226;border-color:#35415f;color:#f4f7ff}
+html[data-bebo-theme="midnight"] .device-price-edit input:focus, html[data-bebo-theme="midnight"] .sales-form-grid input:focus, html[data-bebo-theme="midnight"] .sales-form-grid select:focus, html[data-bebo-theme="midnight"] .fridge-add-grid input:focus{border-color:#31c9dc}
+html[data-bebo-theme="midnight"] .device-intro-actions button, html[data-bebo-theme="midnight"] .device-price-edit button, html[data-bebo-theme="midnight"] .sales-form-footer button, html[data-bebo-theme="midnight"] .fridge-add-grid button, html[data-bebo-theme="midnight"] .fridge-save-count, html[data-bebo-theme="midnight"] .simple-add-launch button, html[data-bebo-theme="midnight"] .fridge-add-launch button, html[data-bebo-theme="midnight"] .simple-item-save, html[data-bebo-theme="midnight"] .duration-confirm, html[data-bebo-theme="midnight"] .invoice-close-button, html[data-bebo-theme="midnight"] .drink-menu-footer>button{border-color:#347fc0;background:linear-gradient(105deg,#35c8ef 0%,#4779ed 55%,#7844ec 100%);color:#fff;box-shadow:0 6px 18px #397fe733}
+html[data-bebo-theme="midnight"] .device-intro-actions button:hover, html[data-bebo-theme="midnight"] .device-price-edit button:hover, html[data-bebo-theme="midnight"] .sales-form-footer button:hover, html[data-bebo-theme="midnight"] .fridge-add-grid button:hover, html[data-bebo-theme="midnight"] .simple-item-save:hover, html[data-bebo-theme="midnight"] .duration-confirm:hover, html[data-bebo-theme="midnight"] .invoice-close-button:hover{border-color:#5be1ec;background:linear-gradient(105deg,#4bdaf3,#5b7df5 55%,#8758f0)}
+html[data-bebo-theme="midnight"] .session-start, html[data-bebo-theme="midnight"] .session-live, html[data-bebo-theme="midnight"] .session-live-paused{background:#10182d;border-color:#31506b}
+html[data-bebo-theme="midnight"] .session-start label, html[data-bebo-theme="midnight"] .session-live strong{color:#b3c1d7}
+html[data-bebo-theme="midnight"] .session-start select, html[data-bebo-theme="midnight"] .session-start input{background:#0b1225;border-color:#34425f;color:#f4f7ff}
+html[data-bebo-theme="midnight"] .start-session{border-color:#267f9a;background:linear-gradient(100deg,#12495e,#35216a);color:#d9fbff}
+html[data-bebo-theme="midnight"] .duration-open-button{border-color:#347d9b;background:linear-gradient(120deg,#123c52,#302064);color:#d9fbff}
+html[data-bebo-theme="midnight"] .duration-open-button:hover{border-color:#4bd5e2;background:linear-gradient(120deg,#14566b,#3b267d)}
+html[data-bebo-theme="midnight"] .duration-choice{border-color:#34415f;background:#151c34}
+html[data-bebo-theme="midnight"] .duration-choice:hover, html[data-bebo-theme="midnight"] .duration-choice.selected{border-color:#37cbdc;background:#172d45;box-shadow:0 0 0 2px #31c9dc22}
+html[data-bebo-theme="midnight"] .duration-choice.selected strong{color:#6ee8ef}
+html[data-bebo-theme="midnight"] .session-live .time-left{color:#68e2c0}
+html[data-bebo-theme="midnight"] .device-card:has(.session-live){border-color:#319aa4;box-shadow:0 0 0 1px #319aa433,0 0 22px #20c6d012}
+html[data-bebo-theme="midnight"] .menu-category h4, html[data-bebo-theme="midnight"] .drink-menu-category h3{color:#54dce7}
+html[data-bebo-theme="midnight"] .menu-item-row, html[data-bebo-theme="midnight"] .drink-menu-item{background:#10172c;border-color:#2c3957}
+html[data-bebo-theme="midnight"] .menu-item-row span, html[data-bebo-theme="midnight"] .drink-menu-item{color:#e7edfb}
+html[data-bebo-theme="midnight"] .menu-item-row strong, html[data-bebo-theme="midnight"] .drink-menu-item strong{color:#70e5e9}
+html[data-bebo-theme="midnight"] .menu-item-row button, html[data-bebo-theme="midnight"] .employee-actions button{border-color:#367b9d;background:#15344b;color:#c9f8fb}
+html[data-bebo-theme="midnight"] .drink-menu-item:hover, html[data-bebo-theme="midnight"] .drink-menu-item.selected{border-color:#34c9dc;background:#17334c;box-shadow:0 0 0 1px #34c9dc33}
+html[data-bebo-theme="midnight"] .menu-admin-head>span{background:#12384c;color:#7ce5ed}
+html[data-bebo-theme="midnight"] .invoice-modal, html[data-bebo-theme="midnight"] .simple-item-modal, html[data-bebo-theme="midnight"] .drink-menu-modal, html[data-bebo-theme="midnight"] .duration-modal, html[data-bebo-theme="midnight"] .manual-addition-modal{background:#151c34;border-color:#354363;color:#f5f7ff}
+html[data-bebo-theme="midnight"] .invoice-modal-head span, html[data-bebo-theme="midnight"] .simple-item-modal-head span{color:#54dce7}
+html[data-bebo-theme="midnight"] .invoice-modal-head button, html[data-bebo-theme="midnight"] .simple-item-modal-head>button{border-color:#3d4d6d;background:#1d2943;color:#e9f5ff}
+html[data-bebo-theme="midnight"] .invoice-device-name{background:#12374e;color:#83eaf0}
+html[data-bebo-theme="midnight"] .invoice-line, html[data-bebo-theme="midnight"] .invoice-orders{border-color:#2e3b58;color:#bdc8dc}
+html[data-bebo-theme="midnight"] .invoice-grand-total{border-color:#267e78;background:#12332f;color:#c8f9ed}
+html[data-bebo-theme="midnight"] .invoice-grand-total strong{color:#70e5c2}
+html[data-bebo-theme="midnight"] .invoice-discount-field{color:#c4cde0}
+html[data-bebo-theme="midnight"] .invoice-discount-field input{background:#0c1327;border-color:#35415f;color:#f5f7ff}
+html[data-bebo-theme="midnight"] .invoice-discount-field input:focus{border-color:#31c9dc}
+html[data-bebo-theme="midnight"] .invoice-close-button{color:#fff}
+html[data-bebo-theme="midnight"] .invoice-back-button{border-color:#3b4b68;background:#1c2941;color:#e7f1ff}
+html[data-bebo-theme="midnight"] .ledger-page-header{border-color:#34436a;background:radial-gradient(circle at 85% 0%,#30407866,transparent 45%),linear-gradient(130deg,#282052,#11172e 72%)}
+html[data-bebo-theme="midnight"] .ledger-eyebrow{color:#55dce8}
+html[data-bebo-theme="midnight"] .ledger-page-actions button.selected{border-color:#31b9d0;background:#173d54;color:#f2feff}
+html[data-bebo-theme="midnight"] .ledger-page-actions button.primary, html[data-bebo-theme="midnight"] .ledger-empty-state button, html[data-bebo-theme="midnight"] .ledger-back-button{border-color:#3984bc;background:linear-gradient(105deg,#2cbfe9,#4779ef 55%,#7544e9);color:#fff}
+html[data-bebo-theme="midnight"] .ledger-record-card{border-color:#2e3b59;background:linear-gradient(145deg,#19223c,#11172b)}
+html[data-bebo-theme="midnight"] .ledger-record-card:hover{border-color:#39b9cb}
+html[data-bebo-theme="midnight"] .ledger-record-icon{border-color:#247f92;background:#15384c;color:#62e2e9}
+html[data-bebo-theme="midnight"] .ledger-history-toolbar, html[data-bebo-theme="midnight"] .ledger-record-notes, html[data-bebo-theme="midnight"] .fridge-toolbar{background:#11182d;border-color:#2d3a58}
+html[data-bebo-theme="midnight"] .ledger-filters .sales-show-all{border-color:#287f96;background:#15384c;color:#c8f8fb}
+html[data-bebo-theme="midnight"] .sales-summary-card{background:#151c34;border-color:#2c3957}
+html[data-bebo-theme="midnight"] .sales-summary-card strong, html[data-bebo-theme="midnight"] .ledger-record-total strong, html[data-bebo-theme="midnight"] .ledger-record-details .ledger-total{color:#68dfe8}
+html[data-bebo-theme="midnight"] .sales-panel-title h3, html[data-bebo-theme="midnight"] .ledger-history-toolbar h3{color:#f4f7ff}
+html[data-bebo-theme="midnight"] .sales-table th{background:#11182d;color:#6fe1e9}
+html[data-bebo-theme="midnight"] .sales-table th, html[data-bebo-theme="midnight"] .sales-table td{border-bottom-color:#2c3957}
+html[data-bebo-theme="midnight"] .sales-table tbody tr:hover{background:#1b2943}
+html[data-bebo-theme="midnight"] .sales-table .sales-total-cell{color:#6bdfe8}
+html[data-bebo-theme="midnight"] .archive-card, html[data-bebo-theme="midnight"] .archive-day{background:#151c34;border-color:#2e3b59}
+html[data-bebo-theme="midnight"] .archive-day-head{border-bottom-color:#2e3b59}
+html[data-bebo-theme="midnight"] .archive-day-head>div:first-child>span, html[data-bebo-theme="midnight"] .archive-tag{color:#5cdae6}
+html[data-bebo-theme="midnight"] .archive-day h3, html[data-bebo-theme="midnight"] .archive-card-head h3{color:#f2f6ff}
+html[data-bebo-theme="midnight"] .archive-card-head>strong, html[data-bebo-theme="midnight"] .archive-day-summary strong{color:#72e4cf}
+html[data-bebo-theme="midnight"] .archive-dates, html[data-bebo-theme="midnight"] .archive-charges div, html[data-bebo-theme="midnight"] .archive-meta{color:#aab7ce}
+html[data-bebo-theme="midnight"] .drink-history-card{border-color:#2f4964;background:linear-gradient(145deg,#18233d,#10172b)}
+html[data-bebo-theme="midnight"] .drink-history-head{border-bottom-color:#2d3d5a;background:radial-gradient(circle at 90% 0%,#164b6055,transparent 50%)}
+html[data-bebo-theme="midnight"] .drink-history-type{border-color:#267b8c;background:#123747;color:#91edf1}
+html[data-bebo-theme="midnight"] .drink-history-total strong, html[data-bebo-theme="midnight"] .drink-history-order>b{color:#6ee1e6}
+html[data-bebo-theme="midnight"] .drink-history-order{border-color:#2c3d5a;background:#111a30}
+html[data-bebo-theme="midnight"] .drink-history-readonly{border-top-color:#2c3d5a;background:#10172b}
+html[data-bebo-theme="midnight"] .drink-history-meta span{border-color:#2c3d5a;background:#10182d;color:#aebbd0}
+html[data-bebo-theme="midnight"] .fridge-toolbar label{color:#c3cde0}
+html[data-bebo-theme="midnight"] .employee-active{background:#123a4b;color:#7de5e9}
+html[data-bebo-theme="midnight"] .employee-cancel, html[data-bebo-theme="midnight"] .employee-refresh{border-color:#3b4d6b;background:#1c2941;color:#dceaff}
+html[data-bebo-theme="midnight"] .logout-button{border-color:#573447}
+html[data-bebo-theme="midnight"] button:focus-visible, html[data-bebo-theme="midnight"] input:focus-visible, html[data-bebo-theme="midnight"] select:focus-visible{outline:2px solid #39d4e2;outline-offset:2px}
+html[data-bebo-theme="midnight"] ::selection{background:#3155a0;color:#fff}
+@media(max-width:700px){html[data-bebo-theme="midnight"] .sidebar{background:#0d1022;border-left-color:#2b3653}
+html[data-bebo-theme="midnight"] .sidebar.sidebar-open{box-shadow:-15px 0 40px #000b}
+}
+
+
+/* User-selectable app color themes */
+.theme-toggle-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 11px;border:1px solid #2b4d73;border-radius:10px;background:#102943;color:#9bdcff;font-family:inherit;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer;transition:.2s}
+.theme-toggle-button:hover{border-color:#168bff;background:#153653}
+.theme-toggle-button:focus-visible{outline:2px solid #38bfff;outline-offset:2px}
+@media(max-width:560px){.topbar-actions{gap:8px}.theme-toggle-button{padding:7px 8px;font-size:9px;gap:5px}.theme-toggle-button svg{width:15px;height:15px}}
+html[data-bebo-theme="midnight"] .theme-toggle-button{border-color:#287f97;background:linear-gradient(110deg,#123d54,#302064);color:#dffcff}
+html[data-bebo-theme="midnight"] .theme-toggle-button:hover{border-color:#54dce7;background:linear-gradient(110deg,#15536a,#3b287a);box-shadow:0 0 15px #24c5d422}
