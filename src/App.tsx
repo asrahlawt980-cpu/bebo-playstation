@@ -531,7 +531,36 @@ export default function App() {
         sessionsResult.error ? "إيرادات الرومات" : "",
         expensesResult.error ? "المصروفات" : ""
       ].filter(Boolean);
-      if (failures.length) {
+      if (failures.length && isTauriDesktop()) {
+        try {
+          const [cachedDevices,cachedActiveSessions,cachedSales,cachedArchivedSessions,cachedExpenses]=await Promise.all([
+            readLocalTableSnapshot<any>("devices"),
+            readLocalTableSnapshot<any>("device_sessions"),
+            readLocalTableSnapshot<any>("sales"),
+            readLocalTableSnapshot<any>("device_sessions_archive"),
+            readLocalTableSnapshot<any>("expenses")
+          ]);
+          const inRange=(value:any)=> {
+            const time=new Date(value||0).getTime();
+            return Number.isFinite(time)&&time>=new Date(range.start).getTime()&&time<new Date(range.end).getTime();
+          };
+          const salesTotal=cachedSales.filter((row:any)=>inRange(row.created_at))
+            .reduce((sum:number,row:any)=>sum+Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)),0);
+          const roomTotal=cachedArchivedSessions.filter((row:any)=>row.ended_at&&inRange(row.ended_at))
+            .reduce((sum:number,row:any)=>sum+Number(row.total_charge||0),0);
+          const expenseTotal=cachedExpenses.filter((row:any)=>inRange(row.created_at))
+            .reduce((sum:number,row:any)=>sum+Number(row.amount||0),0);
+          setDashboardStats({
+            devices:cachedDevices.length,
+            activeSessions:cachedActiveSessions.filter((row:any)=>!row.ended_at).length,
+            sales:salesTotal,
+            net:roomTotal+salesTotal-expenseTotal
+          });
+          setDashboardError("الاتصال بالسحابة غير متاح. المؤشرات تعرض آخر بيانات محفوظة محليًا فقط.");
+        } catch {
+          setDashboardError("تعذر تحميل المؤشرات أو قراءة النسخة المحلية. اتصل بالإنترنت ثم حدّث الصفحة.");
+        }
+      } else if (failures.length) {
         setDashboardError("تعذر تحميل بعض مؤشرات الرئيسية: " + failures.join("، "));
       } else {
         const salesTotal = (salesResult.data||[]).reduce((sum:number,row:any)=>sum+Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)),0);
