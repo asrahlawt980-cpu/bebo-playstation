@@ -61,6 +61,7 @@ export default function App() {
   const [drinkAccountReviewOpen, setDrinkAccountReviewOpen] = useState(false);
   const [drinkAccountError, setDrinkAccountError] = useState("");
   const [drinkAccountSaving, setDrinkAccountSaving] = useState(false);
+  const [drinkAccountClosingReview, setDrinkAccountClosingReview] = useState<"mohamed"|"external"|null>(null);
   const [manualAdditionTarget, setManualAdditionTarget] = useState<{kind:"device";id:string}|{kind:"account";type:"mohamed"|"external"}|null>(null);
   const [manualAdditionName, setManualAdditionName] = useState("");
   const [manualAdditionPrice, setManualAdditionPrice] = useState("");
@@ -642,13 +643,23 @@ export default function App() {
     }
   }
 
-  async function closeDrinkAccount(type:"mohamed"|"external") {
+  async function confirmCloseDrinkAccount() {
+    const type=drinkAccountClosingReview;
+    if(!type||drinkAccountSaving)return;
     const account=drinkAccounts[type];
-    if(!account||!window.confirm("تأكيد إغلاق الحساب؟ سيتم حفظ الطلبات في السجل."))return;
+    if(!account) {
+      setDrinkAccountClosingReview(null);
+      setDrinkAccountError("الحساب ده مش مفتوح حاليًا. حدّث الصفحة وحاول مرة أخرى.");
+      return;
+    }
     setDrinkAccountSaving(true);setDrinkAccountError("");
     const {error}=await supabase.from("drink_accounts").update({closed_at:new Date().toISOString()}).eq("id",account.id).is("closed_at",null);
-    if(error)setDrinkAccountError("تعذر إغلاق الحساب. حاول مرة أخرى.");
-    else setDrinkAccounts(old=>({...old,[type]:null}));
+    if(error) {
+      setDrinkAccountError("تعذر إغلاق الحساب. الطلبات محفوظة كما هي، حاول مرة أخرى.");
+    } else {
+      setDrinkAccounts(old=>({...old,[type]:null}));
+      setDrinkAccountClosingReview(null);
+    }
     setDrinkAccountSaving(false);
   }
 
@@ -1350,7 +1361,7 @@ export default function App() {
                 <div className="drink-orders-panel"><div className="drink-orders-heading"><h4>الطلبات المضافة</h4><span>{orders.length} طلب</span></div>
                   {orders.length===0?<p>لسه مفيش طلبات في الحساب.</p>:<div className="sales-table-wrap"><table className="sales-table"><thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th>{isOwner&&<th>حذف</th>}</tr></thead><tbody>{orders.map((o:any)=><tr key={o.id}><td>{o.item_name}</td><td>{o.quantity}</td><td>{Number(o.unit_price).toFixed(2)} ج</td><td>{(Number(o.unit_price)*Number(o.quantity)).toFixed(2)} ج</td>{isOwner&&<td><button type="button" onClick={()=>deleteDrinkAccountOrder(type,o)}>حذف</button></td>}</tr>)}</tbody></table></div>}
                   <div className="drink-account-total"><span>إجمالي الحساب</span><strong>{total.toFixed(2)} <small>جنيه</small></strong></div>
-                  <button type="button" className="invoice-close-button" disabled={!account||drinkAccountSaving} onClick={()=>closeDrinkAccount(type)}>إغلاق الحساب وحفظه</button>
+                  <button type="button" className="invoice-close-button" disabled={!account||drinkAccountSaving} onClick={()=>setDrinkAccountClosingReview(type)}>إغلاق الحساب وحفظه</button>
                 </div>
               </section>;
             })}
@@ -1764,6 +1775,41 @@ export default function App() {
             <div className="duration-actions"><button type="button" className="duration-cancel" disabled={manualAdditionSaving} onClick={()=>setManualAdditionTarget(null)}>إلغاء</button><button type="button" className="duration-confirm" disabled={manualAdditionSaving||!manualAdditionName.trim()||manualAdditionPrice.trim()===""||!Number.isFinite(Number(manualAdditionPrice))||Number(manualAdditionPrice)<0} onClick={saveManualAddition}>{manualAdditionSaving?"جاري الحفظ...":"إضافة"}</button></div>
           </section>
         </div>}
+        {drinkAccountClosingReview && (() => {
+          const type=drinkAccountClosingReview;
+          const title=type==="mohamed"?"محمد الحلاق":"خارجي";
+          const orders=drinkAccountOrders[type]||[];
+          const total=orders.reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0);
+          const quantity=orders.reduce((sum:number,o:any)=>sum+Number(o.quantity),0);
+          return <div className="invoice-overlay drink-account-closing-overlay" role="presentation" onClick={()=>{if(!drinkAccountSaving)setDrinkAccountClosingReview(null);}}>
+            <section className="invoice-modal drink-account-closing-modal" role="dialog" aria-modal="true" aria-labelledby="drink-account-closing-title" onClick={e=>e.stopPropagation()}>
+              <div className="invoice-modal-head">
+                <div><span>BEBO ACCOUNT REVIEW</span><h2 id="drink-account-closing-title">مراجعة الحساب قبل الإغلاق</h2></div>
+                <button type="button" aria-label="إغلاق المراجعة" disabled={drinkAccountSaving} onClick={()=>setDrinkAccountClosingReview(null)}>×</button>
+              </div>
+              <div className="invoice-device-name">{title}</div>
+              <div className="drink-account-review-stats">
+                <div><small>عدد الطلبات</small><strong>{orders.length}</strong></div>
+                <div><small>إجمالي الكمية</small><strong>{quantity}</strong></div>
+              </div>
+              <div className="drink-account-review-list">
+                <h3>تفاصيل المطلوب</h3>
+                {orders.length===0?<p className="drink-account-review-empty">لا توجد طلبات مضافة على الحساب.</p>:orders.map((order:any)=>(
+                  <div className="drink-account-review-row" key={order.id}>
+                    <div><strong>{order.item_name}</strong><small>{Number(order.unit_price).toFixed(2)} جنيه × {order.quantity}</small></div>
+                    <b>{(Number(order.unit_price)*Number(order.quantity)).toFixed(2)} جنيه</b>
+                  </div>
+                ))}
+              </div>
+              <div className="drink-account-review-total"><span>المطلوب من الزبون</span><strong>{total.toFixed(2)} جنيه</strong></div>
+              <p className="drink-account-review-note">راجع الأصناف والكميات والإجمالي. بعد التأكيد سيتم حفظ الحساب كسجل مغلق، ولن تُحذف طلباته.</p>
+              <div className="invoice-action-buttons">
+                <button type="button" className="invoice-back-button" disabled={drinkAccountSaving} onClick={()=>setDrinkAccountClosingReview(null)}>رجوع للحساب</button>
+                <button type="button" className="invoice-close-button" disabled={drinkAccountSaving} onClick={confirmCloseDrinkAccount}>{drinkAccountSaving?"جاري حفظ الحساب...":"تأكيد الإغلاق والحفظ"}</button>
+              </div>
+            </section>
+          </div>;
+        })()}
         {pendingInvoice && <div className="invoice-overlay" role="presentation" >
           <section className="invoice-modal" role="dialog" aria-modal="true" aria-labelledby="pending-invoice-title" onClick={e=>e.stopPropagation()}>
             <div className="invoice-modal-head"><div><span>BeBo PlayStation</span><h2 id="pending-invoice-title">مراجعة الحساب قبل إغلاق الروم</h2></div></div>
