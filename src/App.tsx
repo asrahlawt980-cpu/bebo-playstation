@@ -1695,7 +1695,15 @@ export default function App() {
       let existingHeader=cachedHeaders.find((x:any)=>x.period_month===period)||null;
       let existingDetails=existingHeader
         ?cachedDetails.filter((x:any)=>x.stocktake_id===existingHeader.id):[];
-      let cloudUnavailable=isDesktopNetworkOffline();
+      const pendingStocktakeHeader=isTauriDesktop()&&existingHeader
+        ?await hasPendingLocalChange("fridge_stocktakes",existingHeader.id):false;
+      const pendingStocktakeDetails=isTauriDesktop()
+        ?(await Promise.all(existingDetails.map((row:any)=>hasPendingLocalChange("fridge_stocktake_items",row.id)))).some(Boolean)
+        :false;
+      const pendingFridgeItems=isTauriDesktop()
+        ?(await Promise.all(fridgeItems.map((item:any)=>hasPendingLocalChange("fridge_inventory_items",item.id)))).some(Boolean)
+        :false;
+      let cloudUnavailable=isDesktopNetworkOffline()||pendingStocktakeHeader||pendingStocktakeDetails||pendingFridgeItems;
 
       if(isTauriDesktop()&&!cloudUnavailable){
         const remoteHeader=await supabase.from("fridge_stocktakes").select("*").eq("period_month",period).maybeSingle();
