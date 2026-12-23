@@ -1703,19 +1703,25 @@ export default function App() {
       const pendingFridgeItems=isTauriDesktop()
         ?(await Promise.all(fridgeItems.map((item:any)=>hasPendingLocalChange("fridge_inventory_items",item.id)))).some(Boolean)
         :false;
-      const pendingStockMovements=isTauriDesktop()
-        ?(await Promise.all(fridgeItems.map((item:any)=>hasPendingLocalChange("fridge_stock_movements",item.id,"item_id")))).some(Boolean)
-        :false;
-      const pendingSalesOrOrders=isTauriDesktop()
-        ?(await Promise.all(fridgeItems.flatMap((item:any)=>[
-          ...(item.product_id?[hasPendingLocalChange("sales",item.product_id,"product_id")]:[]),
-          ...(item.menu_item_id?[
-            hasPendingLocalChange("session_orders",item.menu_item_id,"menu_item_id"),
-            hasPendingLocalChange("drink_account_orders",item.menu_item_id,"menu_item_id")
-          ]:[])
-        ]))).some(Boolean)
-        :false;
-      let cloudUnavailable=isDesktopNetworkOffline()||pendingStocktakeHeader||pendingStocktakeDetails||pendingFridgeItems||pendingStockMovements||pendingSalesOrOrders;
+      const extraDependencies=new Set<string>();
+      if(isTauriDesktop()){
+        for(const item of fridgeItems){
+          if(item.product_id&&await hasPendingLocalChange("sales",item.product_id,"product_id")) {
+            extraDependencies.add("product:"+item.product_id);
+          }
+          if(item.menu_item_id){
+            if(await hasPendingLocalChange("session_orders",item.menu_item_id,"menu_item_id") ||
+               await hasPendingLocalChange("drink_account_orders",item.menu_item_id,"menu_item_id")) {
+              extraDependencies.add("menu:"+item.menu_item_id);
+            }
+          }
+          if(await hasPendingLocalChange("fridge_inventory_items",item.id) ||
+             await hasPendingLocalChange("fridge_stock_movements",item.id,"item_id")) {
+            extraDependencies.add("fridge-item:"+item.id);
+          }
+        }
+      }
+      let cloudUnavailable=isDesktopNetworkOffline()||pendingStocktakeHeader||pendingStocktakeDetails||pendingFridgeItems||extraDependencies.size>0;
 
       if(isTauriDesktop()&&!cloudUnavailable){
         const remoteHeader=await supabase.from("fridge_stocktakes").select("*").eq("period_month",period).maybeSingle();
@@ -1757,10 +1763,15 @@ export default function App() {
           ?{id:old.id,stocktake_id:headerId,item_id:item.id,expected_quantity:expected,actual_quantity:Number(fridgeActualCounts[item.id]),__operation:"update"}
           :{id:newLocalUUID(),stocktake_id:headerId,item_id:item.id,expected_quantity:expected,actual_quantity:Number(fridgeActualCounts[item.id]),__operation:"insert"};
       });
-      const headerChange={table:"fridge_stocktakes",operation:existingHeader?"update":"insert",payload:headerRow};
+      const queueDependencies=[...extraDependencies];
+      const headerQueuePayload=cloudUnavailable&&queueDependencies.length
+        ?{...headerRow,__bebo_dependencies:queueDependencies}:headerRow;
+      const headerChange={table:"fridge_stocktakes",operation:existingHeader?"update":"insert",payload:headerQueuePayload};
       const detailChanges=detailRows.map(row=>{
         const {__operation,...payload}=row;
-        return {table:"fridge_stocktake_items",operation:row.__operation,payload};
+        const queuedPayload=cloudUnavailable&&queueDependencies.length
+          ?{...payload,__bebo_dependencies:queueDependencies}:payload;
+        return {table:"fridge_stocktake_items",operation:row.__operation,payload:queuedPayload};
       });
       const changes:any[]=[headerChange,...detailChanges];
 
