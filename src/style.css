@@ -930,3 +930,93 @@ body{background:#07050b;color:#f4efff}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #b58aff;outline-offset:2px}
 ::selection{background:#7645a8;color:#fff}
 @media(max-width:700px){.sidebar{background:#0d0913;border-left-color:#342441}.sidebar.sidebar-open{box-shadow:-15px 0 40px #000b}}
+
+
+/* Exact palette reference: theme 7 — Cyber Magenta from user's gallery */
+:root{color:#fdf4ff;background:#0d0614;--bebo-purple:#a855f7;--bebo-pink:#f472b6}
+body{background:#0d0614;color:#fdf4ff}
+.login-page{background:radial-gradient(ellipse at 50% 42%,#3b0764 0%,#13081f 46%,#08040d 100%)}
+.glow-one{background:#a855f7;opacity:.34}
+.glow-two{background:#f472b6;opacity:.22}
+.login-card{border-color:#701a75;background:linear-gradient(145deg,#1d0f2ef5,#0f0618f8);box-shadow:0 25px 90px #000b,0 0 40px #a855f722}
+.brand-icon{border-color:#a855f7;background:#2b1040;color:#f0abfc;box-shadow:0 0 32px #a855f755}
+.brand-zap{background:#d946ef;color:#fff}
+.brand-name span{color:#f472b6}
+.input-wrap{border-color:#701a75;color:#f0abfc;background:#0f0618}
+.input-wrap:focus-within{border-color:#d946ef;box-shadow:0 0 0 3px #d946ef22}
+.login-button{background:linear-gradient(100deg,#a855f7,#d946ef 55%,#f472b6);box-shadow:0 8px 25px #a855f744}
+.login-button:hover{box-shadow:0 10px 30px #d946ef66}
+.text-button{color:#e879f9}.text-button:hover{color:#fbcfe8}
+.dashboard{background:#0d0614;color:#fdf4ff}
+.sidebar{background:#13081f;border-left-color:#3b174f}
+.side-brand{border-bottom-color:#3b174f}
+.side-brand-icon{background:#2b1040;color:#e879f9}
+.side-brand b span{color:#f472b6}
+.nav-item{color:#e9b8ed}
+.nav-item.active,.nav-item:hover{background:#3b0764;border-color:#a855f7;color:#fdf4ff}
+.avatar{background:#4a176a;color:#f5d0fe}
+.topbar{border-bottom-color:#3b174f}
+.dashboard-welcome{border-color:#86198f;background:radial-gradient(ellipse at 15% 50%,#581c87,#1d0f2e 75%)}
+.dashboard-welcome span,.welcome-gamepad{color:#f0abfc}
+.stat-card,.quick-card,.coming-panel{background:#1d0f2e;border-color:#4a205f}
+.stat-card>svg,.quick-card>svg{color:#e879f9}
+.quick-card:hover{border-color:#d946ef}
+.quick-card small{color:#f0abfc}
+.coming-panel{color:#e879f9}
+.coming-panel button{border-color:#a855f7;background:#3b0764;color:#f5d0fe}
+.device-card,.menu-admin-panel,.sales-entry-panel,.sales-history-panel,.fridge-panel{background:#1d0f2e;border-color:#4a205f}
+.device-card .device-icon{background:#3b0764;color:#f0abfc}
+.device-intro-actions button,.device-price-edit button,.sales-form-footer button,.fridge-add-grid button,.fridge-save-count,.simple-add-launch button,.fridge-add-launch button,.simple-item-save,.duration-confirm,.invoice-close-button,.drink-menu-footer>button{border-color:#c026d3;background:linear-gradient(130deg,#7e22ce,#c026d3 60%,#db2777);color:#fff}
+.device-intro-actions button:hover,.device-price-edit button:hover,.sales-form-footer button:hover,.fridge-add-grid button:hover,.simple-item-save:hover,.duration-confirm:hover,.invoice-close-button:hover{border-color:#f0abfc;background:linear-gradient(130deg,#9333ea,#d946ef,#ec4899)}
+.device-price-edit input,.sales-form-grid input,.sales-form-grid select,.fridge-add-grid input,.fridge-add-grid select,.fridge-toolbar input,.ledger-filters input{background:#0f0618;border-color:#701a75;color:#fdf4ff}
+.device-price-edit input:focus,.sales-form-grid input:focus,.sales-form-grid select:focus,.fridge-add-grid input:focus{border-color:#d946ef}
+.duration-open-button{border-color:#a855f7;background:linear-gradient(135deg,#581c87,#3b0764);color:#f5d0fe}
+.duration-open-button:hover{border-color:#f0abfc;background:#701a75}
+.duration-choice{border-color:#701a75;background:#1d0f2e}
+.duration-choice:hover,.duration-choice.selected{border-color:#d946ef;background:#3b0764;box-shadow:0 0 0 2px #d946ef22}
+.duration-choice.selected strong{color:#f0abfc}
+.ledger-page-header{border-color:#701a75;background:radial-gradient(circle at 85% 0%,#86198f66,transparent 45%),linear-gradient(130deg,#3b0764,#13081f 72%)}
+.ledger-eyebrow{color:#e879f9}
+.ledger-page-actions button.selected{border-color:#c026d3;background:#581c87;color:#fdf4ff}
+.ledger-page-actions button.primary,.ledger-empty-state button,.ledger-back-button{border-color:#c026d3;background:#7e22ce;color:#fff}
+.ledger-record-card{border-color:#4a205f;background:linear-gradient(145deg,#241232,#13081f)}
+.ledger-record-card:hover{border-color:#d946ef}
+.ledger-record-icon{border-color:#a855f7;background:#3b0764;color:#f0abfc}
+.ledger-history-toolbar,.ledger-record-notes{background:#13081f;border-color:#4a205f}
+.ledger-filters .sales-show-all{border-color:#a855f7;background:#3b0764;color:#f5d0fe}
+.sales-summary-card{background:#1d0f2e;border-color:#4a205f}
+.sales-summary-card strong{color:#f0abfc}
+.sales-panel-title h3,.ledger-history-toolbar h3{color:#fdf4ff}
+.sales-table th{background:#13081f;color:#e879f9}
+.sales-table th,.sales-table td{border-bottom-color:#4a205f}
+.sales-table tbody tr:hover{background:#301340}
+.sales-table .sales-total-cell{color:#f0abfc}
+.menu-category h4,.drink-menu-category h3{color:#e879f9}
+.menu-item-row,.drink-menu-item{background:#13081f;border-color:#4a205f}
+.menu-item-row button,.employee-actions button{border-color:#a855f7;background:#3b0764;color:#f5d0fe}
+.drink-menu-item:hover,.drink-menu-item.selected{border-color:#d946ef;background:#3b0764;box-shadow:0 0 0 1px #d946ef33}
+.drink-menu-item strong{color:#f0abfc}
+.simple-item-modal-head span,.invoice-modal-head span{color:#e879f9}
+.invoice-modal-head button,.simple-item-modal-head>button{border-color:#701a75;background:#2b1040;color:#f5d0fe}
+.archive-day{background:#1d0f2e;border-color:#4a205f}
+.archive-day-head{border-bottom-color:#4a205f}
+.archive-day-head>div:first-child>span,.archive-tag{color:#e879f9}
+.archive-day h3,.archive-card-head h3{color:#fdf4ff}
+.archive-card{background:#241232;border-color:#4a205f}
+.archive-day-summary strong{color:#f0abfc}
+.fridge-toolbar{background:#1d0f2e;border-color:#4a205f}
+.drink-history-card{border-color:#701a75;background:linear-gradient(145deg,#241232,#13081f)}
+.drink-history-head{border-bottom-color:#4a205f;background:radial-gradient(circle at 90% 0%,#86198f55,transparent 50%)}
+.drink-history-type{border-color:#a855f7;background:#3b0764;color:#f0abfc}
+.drink-history-type.external{border-color:#d946ef;background:#4a174f;color:#f9a8d4}
+.drink-history-total strong,.drink-history-order>b{color:#f0abfc}
+.drink-history-order{border-color:#4a205f;background:#13081f}
+.drink-history-readonly{border-top-color:#4a205f;background:#13081f}
+.ledger-payment-badge.cash,.device-status.available,.live-indicator{border-color:#a855f7;background:#3b0764;color:#f0abfc}
+.live-indicator:before{background:#f472b6}
+.employee-active{background:#3b0764;color:#f0abfc}
+.employee-cancel,.employee-refresh{border-color:#701a75;background:#2b1040;color:#f5d0fe}
+.logout-button{border-color:#70404f}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #f472b6;outline-offset:2px}
+::selection{background:#a855f7;color:#fff}
+@media(max-width:700px){.sidebar{background:#13081f;border-left-color:#4a205f}.sidebar.sidebar-open{box-shadow:-15px 0 40px #000b}}
