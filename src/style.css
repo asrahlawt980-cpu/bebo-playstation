@@ -693,3 +693,90 @@ footer {
 
 .sales-show-all{padding:8px 11px;border:1px solid #2d6b91;border-radius:9px;background:#102a3d;color:#b9e5ff;font:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
 .sales-show-all:hover{background:#173d58;border-color:#459aca}
+
+
+/* Dedicated sales and expense ledger pages */
+.ledger-section{gap:18px}
+.ledger-page-header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 24px;border:1px solid #29435e;border-radius:18px;background:radial-gradient(circle at 85% 0%,#17446766,transparent 42%),linear-gradient(130deg,#12253a,#0d1928 72%);box-shadow:0 12px 34px #0002}
+.ledger-page-title{min-width:0}
+.ledger-eyebrow{display:inline-flex;align-items:center;gap:6px;color:#72c5ff;font-size:9px;font-weight:900;letter-spacing:1.6px}
+.ledger-page-title h2{margin:7px 0 5px;color:#f0f7ff;font-size:23px;font-weight:900}
+.ledger-page-title p{margin:0;color:#91a8c0;font-size:11px;line-height:1.7}
+.ledger-page-actions{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.ledger-page-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:10px 15px;border:1px solid #35516e;border-radius:11px;background:#102237;color:#bed1e5;font:inherit;font-size:11px;font-weight:850;cursor:pointer;transition:.18s ease}
+.ledger-page-actions button:hover{border-color:#54aee9;transform:translateY(-1px)}
+.ledger-page-actions button.selected{border-color:#398bc0;background:#153957;color:#d9f0ff;box-shadow:0 0 0 2px #398bc022}
+.ledger-page-actions button.primary{border-color:#287eb5;background:linear-gradient(135deg,#15517b,#123b5d);color:#e1f4ff}
+.ledger-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ledger-history-panel{padding:0;overflow:hidden}
+.ledger-history-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 20px;border-bottom:1px solid #263b52;background:#101e2e}
+.ledger-history-toolbar h3{margin:0;color:#eaf4ff;font-size:15px;font-weight:900}
+.ledger-history-toolbar p{margin:5px 0 0;color:#829bb4;font-size:10px}
+.ledger-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ledger-filters label{display:flex;align-items:center;gap:8px;color:#a9bfd4;font-size:10px;font-weight:800}
+.ledger-filters input{min-width:145px;padding:8px 10px;border:1px solid #2c4660;border-radius:9px;background:#091522;color:#eaf3ff;font:inherit;color-scheme:dark}
+.ledger-filters .sales-show-all{padding:8px 10px;border:1px solid #35516e;border-radius:9px;background:#142a3e;color:#b9d9f2;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
+.ledger-record-list{display:grid;gap:11px;padding:16px}
+.ledger-record-card{padding:16px 17px;border:1px solid #2a4159;border-radius:14px;background:linear-gradient(145deg,#122337,#0d1927);transition:border-color .18s ease,transform .18s ease}
+.ledger-record-card:hover{border-color:#42698a;transform:translateY(-1px)}
+.ledger-record-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:13px;border-bottom:1px solid #26394e}
+.ledger-record-name{display:flex;align-items:center;gap:11px;min-width:0}
+.ledger-record-icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid #27577a;border-radius:12px;background:#102d46;color:#78caff;font-size:21px;font-weight:900}
+.ledger-record-icon.expense-icon{border-color:#69434a;background:#321f2a;color:#ffabb0}
+.ledger-record-name>div{min-width:0}
+.ledger-record-name h4{margin:0 0 5px;color:#f0f6ff;font-size:14px;font-weight:900;overflow-wrap:anywhere}
+.ledger-record-name small{color:#879eb6;font-size:10px}
+.ledger-record-total{display:grid;gap:4px;text-align:left;flex-shrink:0}
+.ledger-record-total small{color:#89a1ba;font-size:9px}
+.ledger-record-total strong{color:#8ce1b5;font-size:19px;font-weight:950;white-space:nowrap}
+.ledger-record-total.expense-total strong{color:#ffb1b5}
+.ledger-record-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:13px 0 2px}
+.ledger-record-details>div{display:grid;align-content:start;gap:5px;min-width:0}
+.ledger-record-details small{color:#839bb4;font-size:9px}
+.ledger-record-details strong{color:#d7e5f3;font-size:11px;font-weight:800;overflow-wrap:anywhere}
+.ledger-payment-badge{display:inline-flex;align-items:center;width:max-content;max-width:100%;padding:4px 8px;border:1px solid #31516b;border-radius:20px;background:#122b40;color:#b8dfff;font-size:9px;font-weight:850}
+.ledger-payment-badge.cash{border-color:#2b674f;background:#102c24;color:#9ce3bb}
+.ledger-payment-badge.card{border-color:#435a88;background:#1b2945;color:#b8caff}
+.ledger-payment-badge.instapay{border-color:#725b35;background:#302718;color:#f1d18a}
+.ledger-id-value{font-family:ui-monospace,monospace;letter-spacing:.6px}
+.ledger-record-notes{margin-top:12px;padding:10px 12px;border:1px solid #263e55;border-radius:9px;background:#0a1724;color:#9fb4c9;font-size:10px;line-height:1.7;overflow-wrap:anywhere}
+.ledger-record-notes b{color:#c9d9e9}
+.ledger-record-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:13px;padding-top:12px;border-top:1px solid #26394e}
+.ledger-record-actions button{padding:7px 11px;border:1px solid #355d7d;border-radius:8px;background:#142f47;color:#c8e6fb;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
+.ledger-record-actions button.danger{border-color:#70434a;background:#2b1d25;color:#ffb4b8}
+.ledger-empty-state{display:grid;justify-items:center;gap:8px;padding:48px 18px;text-align:center}
+.ledger-empty-state>span{display:grid;place-items:center;width:58px;height:58px;border:1px solid #2f526f;border-radius:18px;background:#10273a;font-size:25px}
+.ledger-empty-state>strong{color:#e5f1fc;font-size:14px}
+.ledger-empty-state p{margin:0;color:#829bb4;font-size:11px}
+.ledger-empty-state button,.ledger-back-button{padding:9px 13px;border:1px solid #287fb4;border-radius:9px;background:#103b5b;color:#d6eeff;font:inherit;font-size:10px;font-weight:850;cursor:pointer}
+.ledger-entry-page{max-width:880px;width:100%;justify-self:center;padding:22px}
+.ledger-entry-page .sales-panel-title{align-items:center}
+.ledger-entry-page .sales-panel-title>div{display:grid;gap:4px}
+.ledger-entry-page .sales-panel-title span{font-size:10px;color:#829bb4}
+.ledger-back-button{border-color:#3a536c;background:#17283a;color:#c2d5e8}
+@media(max-width:800px){
+ .ledger-page-header{align-items:stretch;flex-direction:column;padding:18px}
+ .ledger-page-actions{display:grid;grid-template-columns:1fr 1fr}
+ .ledger-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+ .ledger-page-title h2{font-size:19px}
+ .ledger-page-actions button{padding:9px 7px;font-size:10px}
+ .ledger-history-toolbar{align-items:stretch;flex-direction:column;padding:14px}
+ .ledger-filters{align-items:stretch}
+ .ledger-filters label{flex:1;justify-content:space-between}
+ .ledger-filters input{min-width:0;width:145px}
+ .ledger-record-list{padding:10px}
+ .ledger-record-card{padding:13px}
+ .ledger-record-head{align-items:flex-start}
+ .ledger-record-icon{width:34px;height:34px;flex-basis:34px}
+ .ledger-record-name h4{font-size:12px}
+ .ledger-record-total strong{font-size:16px}
+ .ledger-record-details{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 9px}
+ .ledger-record-actions{display:grid;grid-template-columns:1fr 1fr}
+ .ledger-record-actions button{padding:9px 5px}
+ .ledger-entry-page{padding:14px}
+ .ledger-entry-page .sales-panel-title{align-items:stretch;flex-direction:column}
+ .ledger-back-button{width:100%}
+}
+@media(max-width:380px){.ledger-summary-grid{grid-template-columns:1fr}}
