@@ -294,3 +294,83 @@ export async function countPendingLocalChanges(): Promise<number> {
   );
   return Number(rows[0]?.count || 0);
 }
+
+export type DesktopSyncSummary = {
+  processed: number;
+  pending: number;
+  failed: number;
+  lastError: string | null;
+};
+
+/**
+ * Replays queued changes in creation order through authenticated Supabase RPCs.
+ * Server-side operation receipts make retries safe if the HTTP response is lost.
+ */
+export async function syncPendingLocalChanges(
+  client: {
+    rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: any; error: any }>;
+  },
+  actorUserId: string,
+  limit = 25
+): Promise<DesktopSyncSummary> {
+  if (!actorUserId.trim()) throw new Error("desktop_sync_actor_required");
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { processed: 0, pending: await countPendingLocalChanges(), failed: 0, lastError: null };
+  }
+
+  const pending = await listPendingLocalChanges(limit);
+  let processed = 0;
+  let failed = 0;
+  let lastError: string | null = null;
+
+  for (const change of pending) {
+    if (change.actor_user_id !== actorUserId) {
+      // Never replay an employee's pending work under a different login.
+      await setLocalChangeStatus(change.id, "failed", "العملية محفوظة لحساب موظف آخر. سجّل الدخول بالحساب الأصلي لمزامنتها.");
+      failed++;
+      lastError = "pending_change_belongs_to_another_user";
+      break;
+    }
+
+    await setLocalChangeStatus(change.id, "syncing");
+    let rpcName = "apply_desktop_change";
+    let rpcArgs: Record<string, unknown> = {
+      p_operation_id: change.idempotency_key,
+      p_table: change.table_name,
+      p_operation: change.operation,
+      p_payload: change.payload
+    };
+
+    if (change.payload.__bebo_sync_action === "start_device_session") {
+      rpcName = "start_device_session_offline";
+      rpcArgs = {
+        p_operation_id: change.idempotency_key,
+        p_device_id: change.payload.device_id,
+        p_session_id: change.payload.id,
+        p_mode: change.payload.session_mode,
+        p_minutes: change.payload.planned_duration_minutes ?? null,
+        p_started_at: change.payload.started_at
+      };
+    }
+
+    const { error } = await client.rpc(rpcName, rpcArgs);
+    if (error) {
+      const errorText = typeof error.message === "string" ? error.message : "desktop_sync_failed";
+      await setLocalChangeStatus(change.id, "failed", errorText);
+      failed++;
+      lastError = errorText;
+      // Preserve ordering. Later operations may depend on this row.
+      break;
+    }
+
+    await acknowledgeLocalChange(change.id);
+    processed++;
+  }
+
+  return {
+    processed,
+    pending: await countPendingLocalChanges(),
+    failed,
+    lastError
+  };
+}
