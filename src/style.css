@@ -690,3 +690,6 @@ footer {
 .ledger-edit-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 14px;border:1px solid #2b654f;border-radius:11px;background:linear-gradient(120deg,#102f27,#10251f);color:#b8d9ca;font-size:11px}
 .ledger-edit-total strong{color:#8ce1b5;font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:520px){.ledger-edit-modal{padding:17px}.ledger-edit-pair{grid-template-columns:1fr}}
+
+.sales-show-all{padding:8px 11px;border:1px solid #2d6b91;border-radius:9px;background:#102a3d;color:#b9e5ff;font:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
+.sales-show-all:hover{background:#173d58;border-color:#459aca}
