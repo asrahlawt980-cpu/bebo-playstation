@@ -1908,10 +1908,23 @@ export default function App() {
     if(isTauriDesktop()){
       const operationId=newLocalUUID();
       const payload={id:ledgerEdit.id,...patch};
+      const originalSale=table==="sales"?sales.find((x:any)=>x.id===ledgerEdit.id):null;
+      const newQuantity=table==="sales"?Number(patch.quantity):0;
+      const oldQuantity=Number(originalSale?.quantity||0);
+      const movementSnapshots=originalSale?.product_id&&newQuantity!==oldQuantity
+        ?await buildFridgeMovementSnapshots({
+          matchBy:"product_id",matchId:originalSale.product_id,
+          movementType:newQuantity>oldQuantity?"sale":"sale_return",
+          quantity:Math.abs(newQuantity-oldQuantity),sourceTable:"sales_adjustment",
+          sourceId:newLocalUUID(),createdBy:originalSale.created_by,
+          createdAt:originalSale.created_at
+        }):[];
+      const movementRows=movementSnapshots.map(x=>x.payload);
       const applyLocal=async()=>{
-        await queueDesktopOfflineChange(table,"update",payload,[],operationId);
+        await queueDesktopOfflineChange(table,"update",payload,movementSnapshots,operationId);
         if(table==="sales")setSales(old=>old.map(x=>x.id===ledgerEdit.id?{...x,...patch}:x));
         else setExpenses(old=>old.map(x=>x.id===ledgerEdit.id?{...x,...patch}:x));
+        if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
       };
       try{
         if(isDesktopNetworkOffline()){
@@ -1930,8 +1943,13 @@ export default function App() {
             const saved=data?.result||data;
             if(table==="sales")setSales(old=>old.map(x=>x.id===ledgerEdit.id?saved:x));
             else setExpenses(old=>old.map(x=>x.id===ledgerEdit.id?saved:x));
-            try{await upsertLocalCacheRows(table,[saved]);}
-            catch(cacheError){console.warn("BeBo ledger edit cache failed",cacheError);}
+            try{
+              await Promise.all([
+                upsertLocalCacheRows(table,[saved]),
+                ...(movementRows.length?[upsertLocalCacheRows("fridge_stock_movements",movementRows)]:[])
+              ]);
+              if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
+            }catch(cacheError){console.warn("BeBo ledger edit cache failed",cacheError);}
           }
         }
         setLedgerEdit(null);
