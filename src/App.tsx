@@ -1252,23 +1252,23 @@ export default function App() {
 
           <div className="devices-intro"><div><h2>حسابات المشروبات المستقلة</h2><p>طلبات متراكمة بالترتيب، من غير تايم، والسعر والملاحظات حسب ما تكتب.</p></div><span>حسابات منفصلة عن الرومات</span></div>
           {drinkAccountError&&<div className="device-error" role="alert">{drinkAccountError}</div>}
-          <div className="quick-grid drink-account-grid">
+          <div className="devices-grid drink-account-grid">
             {([{type:"mohamed",title:"محمد الحلاق",subtitle:"حساب مفتوح بدون مدة زمنية"},{type:"external",title:"خارجي",subtitle:"طلبات المشروبات التي تخرج خارج المكان"}] as const).map(({type,title,subtitle})=>{
               const account=drinkAccounts[type];
               const orders=drinkAccountOrders[type]||[];
               const total=orders.reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0);
-              return <section className="sales-entry-panel" key={type}>
-                <div className="sales-panel-title"><div><h3>{title}</h3><span>{subtitle}</span></div><strong>{account?"مفتوح":"غير مفتوح"}</strong></div>
-                <form className="sales-form-grid" onSubmit={e=>addDrinkAccountOrder(type,e)}>
-                  <label>اسم المشروب أو الطلب<input required value={drinkAccountForms[type].name} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],name:e.target.value}}))} placeholder="مثال: شاي / 2 شاي"/></label>
+              return <section className="device-card drink-account-card" key={type}>
+                <div className="device-card-head"><div className="device-icon drink-account-icon"><ShoppingCart/></div><span className={`device-status ${account?"available":"maintenance"}`}>{account?"الحساب مفتوح":"جاهز للبدء"}</span></div><h3 className="drink-account-title">{title}</h3><p className="drink-account-subtitle">{subtitle}</p>
+                <form className="sales-form-grid drink-account-form" onSubmit={e=>addDrinkAccountOrder(type,e)}>
+                  <label>اسم المشروب / الطلب<input required value={drinkAccountForms[type].name} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],name:e.target.value}}))} placeholder="مثال: شاي / 2 شاي"/></label>
                   <label>الكمية<input type="number" min="1" step="1" required value={drinkAccountForms[type].quantity} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],quantity:e.target.value}}))}/></label>
-                  <label>السعر الإجمالي للوحدة (جنيه)<input type="number" min="0" step="0.01" required value={drinkAccountForms[type].price} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],price:e.target.value}}))} placeholder="اكتب السعر"/></label>
-                  <label className="sales-notes-field">ملاحظة / اسم العميل / التايم<input value={drinkAccountForms[type].note} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],note:e.target.value}}))} placeholder="اختياري — مثال: المغسلة / تايم أحمد"/></label>
+                  <label>سعر الوحدة (جنيه)<input type="number" min="0" step="0.01" required value={drinkAccountForms[type].price} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],price:e.target.value}}))} placeholder="اكتب السعر"/></label>
+                  <label className="sales-notes-field">ملاحظات / اسم العميل<input value={drinkAccountForms[type].note} onChange={e=>setDrinkAccountForms(old=>({...old,[type]:{...old[type],note:e.target.value}}))} placeholder="اختياري — مثال: أحمد / بدون سكر"/></label>
                   <div className="sales-form-footer"><span>الإضافة تظهر في آخر القائمة حسب وقت تسجيلها.</span><button type="submit" disabled={drinkAccountSaving}>{drinkAccountSaving?"جاري الحفظ...":"إضافة الطلب"}</button></div>
                 </form>
-                <div className="sales-history-panel"><div className="sales-panel-title"><h3>الطلبات بالترتيب</h3><strong>{orders.length} طلب</strong></div>
+                <div className="drink-orders-panel"><div className="drink-orders-heading"><h4>قائمة المشروبات والطلبات</h4><span>{orders.length} طلب</span></div>
                   {orders.length===0?<p>لسه مفيش طلبات في الحساب.</p>:<div className="sales-table-wrap"><table className="sales-table"><thead><tr><th>الطلب</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الملاحظة</th>{isOwner&&<th>حذف</th>}</tr></thead><tbody>{orders.map((o:any)=><tr key={o.id}><td>{o.item_name}</td><td>{o.quantity}</td><td>{Number(o.unit_price).toFixed(2)} ج</td><td>{(Number(o.unit_price)*Number(o.quantity)).toFixed(2)} ج</td><td>{o.note||"—"}</td>{isOwner&&<td><button type="button" onClick={()=>deleteDrinkAccountOrder(type,o)}>حذف</button></td>}</tr>)}</tbody></table></div>}
-                  <div className="invoice-grand-total"><span>إجمالي الحساب الحالي</span><strong>{total.toFixed(2)} جنيه</strong></div>
+                  <div className="drink-account-total"><span>إجمالي الحساب</span><strong>{total.toFixed(2)} <small>جنيه</small></strong></div>
                   <button type="button" className="invoice-close-button" disabled={!account||drinkAccountSaving} onClick={()=>closeDrinkAccount(type)}>إغلاق الحساب وحفظه</button>
                 </div>
               </section>;
