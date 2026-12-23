@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri icon src-tauri/icons/bebo.svg --output src-tauri/icons && tauri build"
+    "desktop:build": "tauri icon src-tauri/icons/bebo.svg --output src-tauri/icons && tauri build",
+    "build:desktop": "tsc -b && vite build --mode desktop"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
