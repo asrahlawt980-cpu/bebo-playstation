@@ -628,6 +628,11 @@ export async function syncPendingLocalChanges(
   const dependenciesFor = (change: QueuedLocalChange): string[] => {
     const payload=change.payload;
     const keys:string[]=[];
+    if(Array.isArray(payload.__bebo_dependencies)) {
+      payload.__bebo_dependencies.forEach((key:any)=>{
+        if(typeof key==="string" && key.length>0) keys.push(key);
+      });
+    }
     // Every update/delete must wait for an earlier insert of the same row.
     // This prevents a failed local create from being followed by a no-op
     // delete that would otherwise be acknowledged under row-level security.
@@ -698,11 +703,13 @@ export async function syncPendingLocalChanges(
 
     await setLocalChangeStatus(change.id, "syncing");
     let rpcName = "apply_desktop_change";
+    const remotePayload={...change.payload};
+    delete remotePayload.__bebo_dependencies;
     let rpcArgs: Record<string, unknown> = {
       p_operation_id: change.idempotency_key,
       p_table: change.table_name,
       p_operation: change.operation,
-      p_payload: change.payload
+      p_payload: remotePayload
     };
 
     if (change.payload.__bebo_sync_action === "start_device_session") {
