@@ -1490,25 +1490,52 @@ export default function App() {
     }
     setExpenseSaving(true);
     setExpensesError("");
-    if (isDesktopNetworkOffline()) {
-      try {
-        const actorId = await getDesktopActorUserId();
-        if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
-        const row = {
-          id: newLocalUUID(), title: expenseTitle.trim(), category: expenseCategory, amount,
-          payment_method: expensePaymentMethod, notes: expenseNotes.trim() || null,
-          created_by: actorId, created_at: new Date().toISOString()
+
+    if(isTauriDesktop()){
+      try{
+        const actorId=await getDesktopActorUserId();
+        if(!actorId)throw new Error("جلسة الدخول غير متاحة.");
+        const operationId=newLocalUUID();
+        const row={
+          id:newLocalUUID(),title:expenseTitle.trim(),category:expenseCategory,amount,
+          payment_method:expensePaymentMethod,notes:expenseNotes.trim()||null,
+          created_by:actorId,created_at:new Date().toISOString()
         };
-        await queueDesktopOfflineChange("expenses","insert",row);
-        setExpenses(old => [row,...old]);
-        setExpenseTitle(""); setExpenseAmount(""); setExpenseNotes(""); setExpensePaymentMethod("cash");
-        setExpensesView("history");
-      } catch (offlineError) {
-        setExpensesError(offlineError instanceof Error ? offlineError.message : "تعذر حفظ المصروف محليًا.");
+        const saveLocally=async()=>{
+          await queueDesktopOfflineChange("expenses","insert",row,[],operationId);
+          setExpenses(old=>[row,...old]);
+        };
+        if(isDesktopNetworkOffline()){
+          await saveLocally();
+        }else{
+          const {data,error}=await supabase.rpc("apply_desktop_change",{
+            p_operation_id:operationId,p_table:"expenses",p_operation:"insert",p_payload:row
+          });
+          if(error){
+            if(isDesktopConnectivityError(error)){
+              setDesktopCloudUnavailable(true);
+              await saveLocally();
+            }else{
+              throw new Error("تعذر حفظ المصروف: "+(error.message||"راجع الاتصال والصلاحيات."));
+            }
+          }else{
+            setDesktopCloudUnavailable(false);
+            const saved=data?.result||data;
+            setExpenses(old=>[saved,...old]);
+            try{await upsertLocalCacheRows("expenses",[saved]);}
+            catch(cacheError){console.warn("BeBo online expense cache failed",cacheError);}
+          }
+        }
+        setExpenseTitle("");setExpenseAmount("");setExpenseNotes("");
+        setExpensePaymentMethod("cash");setExpensesView("history");
+      }catch(error){
+        setExpensesError(error instanceof Error?error.message:"تعذر حفظ المصروف محليًا أو على السحابة.");
+      }finally{
+        setExpenseSaving(false);
       }
-      setExpenseSaving(false);
       return;
     }
+
     const {data:userData} = await supabase.auth.getUser();
     const {data,error} = await supabase.from("expenses").insert({
       title: expenseTitle.trim(), category: expenseCategory, amount,
@@ -1519,10 +1546,6 @@ export default function App() {
       setExpensesError("تعذر حفظ المصروف. تأكد من تنفيذ ملف إعداد المصروفات في قاعدة البيانات.");
     } else {
       setExpenses(old => [data,...old]);
-      if (isTauriDesktop()) {
-        try { await saveLocalTableSnapshot("expenses",[data,...expenses]); }
-        catch (cacheError) { console.warn("BeBo online expense cache failed",cacheError); }
-      }
       setExpenseTitle(""); setExpenseAmount(""); setExpenseNotes(""); setExpensePaymentMethod("cash");
       setExpensesView("history");
     }
