@@ -626,7 +626,7 @@ export default function App() {
       const {data:userData}=await supabase.auth.getUser();
       const rows=drafts.flatMap(draft=>{
         const item=menuItems.find(x=>x.id===draft.itemId);
-        return item?[{account_id:account.id,item_name:item.name_ar,quantity:draft.quantity,unit_price:Number(item.price),note:null,created_by:userData.user?.id}]:[];
+        return item?[{account_id:account.id,menu_item_id:item.id,item_name:item.name_ar,quantity:draft.quantity,unit_price:Number(item.price),note:null,created_by:userData.user?.id}]:[];
       });
       if(rows.length!==drafts.length)throw new Error("menu_item_unavailable");
       const {data,error}=await supabase.from("drink_account_orders").insert(rows).select("*");
@@ -753,7 +753,7 @@ export default function App() {
     const details=fridgeItems.map(item=>{
       const movements=fridgeMovements.filter(x=>x.item_id===item.id);
       const expected=movements.reduce((sum:number,m:any)=>sum+(m.movement_type==="opening"||m.movement_type==="addition"||m.movement_type==="sale_return"||m.movement_type==="room_return"?Number(m.quantity):-Number(m.quantity)),0);
-      return {stocktake_id:header.id,item_id:item.id,expected_quantity:Math.max(0,expected),actual_quantity:Number(fridgeActualCounts[item.id])};
+      return {stocktake_id:header.id,item_id:item.id,expected_quantity:expected,actual_quantity:Number(fridgeActualCounts[item.id])};
     });
     const {data,error}=await supabase.from("fridge_stocktake_items").upsert(details,{onConflict:"stocktake_id,item_id"}).select("*");
     if (error) setFridgeError("تعذر حفظ أعداد الجرد الفعلي.");
@@ -1283,13 +1283,13 @@ export default function App() {
     const fridgeReportRows = fridgeItems.map((item:any)=>{
       const moves=fridgeMovements.filter((m:any)=>m.item_id===item.id);
       const total=(type:string)=>moves.filter((m:any)=>m.movement_type===type).reduce((sum:number,m:any)=>sum+Number(m.quantity),0);
-      const opening=total("opening"), additions=total("addition"), sold=total("sale"), roomSold=total("room_sale");
-      const returned=total("sale_return")+total("room_return");
-      const expectedRaw=opening+additions+returned-sold-roomSold;
-      const expected=Math.max(0,expectedRaw);
+      const opening=total("opening"), additions=total("addition"), sold=total("sale"), roomSold=total("room_sale"), accountSales=total("account_sale");
+      const returned=total("sale_return")+total("room_return")+total("account_return");
+      const expectedRaw=opening+additions+returned-sold-roomSold-accountSales;
+      const expected=expectedRaw;
       const counted=fridgeStocktakeItems.find((x:any)=>x.item_id===item.id);
       const actual=counted?Number(counted.actual_quantity):null;
-      return {item,opening,additions,sold,roomSold,returned,expected,expectedRaw,actual,difference:actual===null||expectedRaw<0?null:expected-actual};
+      return {item,opening,additions,sold,roomSold,accountSales,returned,expected,expectedRaw,actual,difference:actual===null?null:expected-actual};
     });
     return <main className="dashboard" dir="rtl">
       <aside className={mobileMenu?"sidebar sidebar-open":"sidebar"}>
@@ -1442,11 +1442,11 @@ export default function App() {
           <section className="fridge-panel">
             <div className="sales-panel-title"><h3>ملخص حركة الشهر</h3><span>{fridgeMonth}</span></div>
             {fridgeLoading?<div className="devices-loading">جاري تحميل بيانات التلاجة...</div>:fridgeItems.length===0?<div className="devices-loading">مفيش أصناف في الجرد. الأدمن يقدر يضيف الأصناف ويربطها بالمبيعات والمنيو.</div>:<div className="sales-table-wrap"><table className="sales-table fridge-table">
-              <thead><tr><th>الصنف</th><th>رصيد أول المدة</th><th>إضافات</th><th>مبيعات مباشرة</th><th>طلبات رومات</th><th>مرتجع / ملغي</th><th>الرصيد المفروض</th><th>العدد الفعلي</th><th>العجز / الزيادة</th></tr></thead>
+              <thead><tr><th>الصنف</th><th>رصيد أول المدة</th><th>إضافات</th><th>مبيعات مباشرة</th><th>طلبات رومات</th><th>حسابات المشروبات</th><th>مرتجع / ملغي</th><th>الرصيد المفروض</th><th>العدد الفعلي</th><th>العجز / الزيادة</th></tr></thead>
               <tbody>{fridgeReportRows.map((row:any)=><tr key={row.item.id}>
-                <td>{row.item.name}</td><td>{row.opening}</td><td>{row.additions}</td><td>{row.sold}</td><td>{row.roomSold}</td><td>{row.returned}</td><td className="fridge-expected">{row.expected}</td>
+                <td>{row.item.name}</td><td>{row.opening}</td><td>{row.additions}</td><td>{row.sold}</td><td>{row.roomSold}</td><td>{row.accountSales}</td><td>{row.returned}</td><td className="fridge-expected">{row.expected}</td>
                 <td>{row.actual===null?"—":row.actual}</td>
-                <td className={row.expectedRaw<0?"fridge-shortage":row.difference===null?"":row.difference>0?"fridge-shortage":row.difference<0?"fridge-surplus":"fridge-match"}>{row.expectedRaw<0?"راجع رصيد البداية":row.difference===null?"لم يتم الجرد":row.difference>0?"عجز "+row.difference:row.difference<0?"زيادة "+Math.abs(row.difference):"مطابق"}</td>
+                <td className={row.expectedRaw<0?"fridge-shortage":row.difference===null?"":row.difference>0?"fridge-shortage":row.difference<0?"fridge-surplus":"fridge-match"}>{row.expectedRaw<0?"رصيد سالب "+Math.abs(row.expectedRaw):row.difference===null?"لم يتم الجرد":row.difference>0?"عجز "+row.difference:row.difference<0?"زيادة "+Math.abs(row.difference):"مطابق"}</td>
               </tr>)}</tbody>
             </table></div>}
           </section>
