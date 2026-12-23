@@ -1484,7 +1484,7 @@ export default function App() {
       }):[];
     const movementRows=movementSnapshots.map(x=>x.payload);
     const operationId=newLocalUUID();
-    const recordHasPendingCreate=await hasPendingLocalChange("drink_account_orders",order.id);
+    const recordHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("drink_account_orders",order.id):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("drink_account_orders","delete",{id:order.id},movementSnapshots,operationId);
       setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
@@ -1625,7 +1625,8 @@ export default function App() {
       setFridgeError("اختار الصنف واكتب كمية صحيحة أكبر من صفر."); return;
     }
     setFridgeSaving(true); setFridgeError("");
-    if (isDesktopNetworkOffline()) {
+    const itemHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("fridge_inventory_items",fridgeMovementItemId):false;
+    if (isDesktopNetworkOffline()||itemHasPendingCreate) {
       try {
         const actorId=await getDesktopActorUserId();
         if(!actorId) throw new Error("جلسة الدخول غير متاحة.");
@@ -1931,6 +1932,7 @@ export default function App() {
           createdAt:originalSale.created_at
         }):[];
       const movementRows=movementSnapshots.map(x=>x.payload);
+      const recordHasPendingCreate=await hasPendingLocalChange(table,ledgerEdit.id);
       const applyLocal=async()=>{
         await queueDesktopOfflineChange(table,"update",payload,movementSnapshots,operationId);
         if(table==="sales")setSales(old=>old.map(x=>x.id===ledgerEdit.id?{...x,...patch}:x));
@@ -1938,7 +1940,7 @@ export default function App() {
         if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
       };
       try{
-        if(isDesktopNetworkOffline()){
+        if(isDesktopNetworkOffline()||recordHasPendingCreate){
           await applyLocal();
         }else{
           const {data,error}=await supabase.rpc("apply_desktop_change",{
@@ -1996,12 +1998,13 @@ export default function App() {
         }):[];
       const movementRows=movementSnapshots.map(x=>x.payload);
       const operationId=newLocalUUID();
+      const recordHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("sales",sale.id):false;
       const applyLocal=async()=>{
         await queueDesktopOfflineChange("sales","delete",{id:sale.id},movementSnapshots,operationId);
         setSales(old=>old.filter(x=>x.id!==sale.id));
         if(movementRows.length)setFridgeMovements(old=>[...old,...movementRows].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))));
       };
-      if(isDesktopNetworkOffline()){
+      if(isDesktopNetworkOffline()||recordHasPendingCreate){
         await applyLocal();return;
       }
       const {error}=await supabase.rpc("apply_desktop_change",{
@@ -2252,13 +2255,14 @@ export default function App() {
     if (!Number.isFinite(value) || value < 1) { setDeviceError("اكتب سعرًا صحيحًا أكبر من صفر."); return; }
     const operationId=newLocalUUID();
     const patch={id:deviceId,hourly_rate:value};
+    const recordHasPendingCreate=await hasPendingLocalChange("devices",deviceId);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("devices","update",patch,[],operationId);
       setDevices(old=>old.map(d=>d.id===deviceId?{...d,hourly_rate:value}:d));
     };
     setSavingDevice(deviceId);setDeviceError("");
     try{
-      if(isDesktopNetworkOffline()){
+      if(isDesktopNetworkOffline()||recordHasPendingCreate){
         await applyLocal();
       }else{
         const {data,error}=await supabase.rpc("apply_desktop_change",{
@@ -2291,12 +2295,13 @@ export default function App() {
       ?{id:deviceId,status,session_started_at:null,session_mode:null,session_end_at:null}
       :{id:deviceId,status};
     const operationId=newLocalUUID();
+    const recordHasPendingCreate=await hasPendingLocalChange("devices",deviceId);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("devices","update",patch,[],operationId);
       setDevices(old=>old.map(d=>d.id===deviceId?{...d,...patch}:d));
     };
     try{
-      if(isDesktopNetworkOffline()){
+      if(isDesktopNetworkOffline()||recordHasPendingCreate){
         await applyLocal();
       }else{
         const {data,error}=await supabase.rpc("apply_desktop_change",{
@@ -2703,7 +2708,7 @@ export default function App() {
       }):[];
     const movementRows=movementSnapshots.map(x=>x.payload);
     const operationId=newLocalUUID();
-    const recordHasPendingCreate=await hasPendingLocalChange("session_orders",orderId);
+    const recordHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("session_orders",orderId):false;
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("session_orders","delete",{id:orderId},movementSnapshots,operationId);
       setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
@@ -2740,6 +2745,7 @@ export default function App() {
     if(!Number.isFinite(price)||price<0){setDeviceError("اكتب سعرًا صحيحًا.");return;}
     const current=menuItems.find(x=>x.id===itemId);
     if(!current){setDeviceError("الصنف غير موجود في القائمة.");return;}
+    const recordHasPendingCreate=isTauriDesktop()?await hasPendingLocalChange("bebo_menu",itemId):false;
     const operationId=newLocalUUID();
     const patch={id:itemId,price};
     const applyLocal=async()=>{
@@ -2747,7 +2753,7 @@ export default function App() {
       setMenuItems(old=>old.map(x=>x.id===itemId?{...x,price}:x));
       setFridgeMenuItems(old=>old.map(x=>x.id===itemId?{...x,price}:x));
     };
-    if(isDesktopNetworkOffline()){
+    if(isDesktopNetworkOffline()||recordHasPendingCreate){
       try{await applyLocal();setDeviceError("");}
       catch(error){setDeviceError(error instanceof Error?error.message:"تعذر حفظ السعر محليًا.");}
       return;
