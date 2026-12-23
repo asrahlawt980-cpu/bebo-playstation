@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { initializeDesktopOfflineStore, isTauriDesktop } from "./lib/desktopOffline";
+import { initializeDesktopOfflineStore, isTauriDesktop, saveLocalTableSnapshot } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -413,11 +413,29 @@ export default function App() {
           const menu = menuResult.data || [];
           setMenuItems(menu);
           setMenuPrices(Object.fromEntries(menu.map((x:any)=>[x.id,String(x.price)])));
-          if (sessionRows.length) {
-            const {data: orders} = await supabase.from("session_orders").select("*").in("session_id",sessionRows.map((x:any)=>x.id)).order("created_at");
+          let orderRows:any[] = [];
+          let orderLoadError:any = null;
+          if (sessionRows.length && !sessionsResult.error) {
+            const orderResult = await supabase.from("session_orders").select("*")
+              .in("session_id",sessionRows.map((x:any)=>x.id)).order("created_at");
+            orderRows = orderResult.data || [];
+            orderLoadError = orderResult.error;
             const grouped:Record<string,any[]> = {};
-            (orders || []).forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
+            orderRows.forEach((o:any)=>{(grouped[o.session_id] ||= []).push(o);});
             setSessionOrders(grouped);
+          } else if (!sessionRows.length) {
+            setSessionOrders({});
+          }
+
+          // Phase 1: mirror successful cloud reads into the local SQLite cache.
+          // This does not redirect writes or enable offline operation yet.
+          if (isTauriDesktop()) {
+            const cacheTasks:Promise<void>[] = [];
+            if (!error) cacheTasks.push(saveLocalTableSnapshot("devices", rows));
+            if (!sessionsResult.error) cacheTasks.push(saveLocalTableSnapshot("device_sessions", sessionRows));
+            if (!sessionsResult.error && !orderLoadError) cacheTasks.push(saveLocalTableSnapshot("session_orders", orderRows));
+            try { await Promise.all(cacheTasks); }
+            catch (cacheError) { console.warn("BeBo local snapshot cache failed", cacheError); }
           }
         }
       }).finally(()=>{if(alive)setDeviceLoading(false);});
