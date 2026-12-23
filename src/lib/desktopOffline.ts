@@ -378,8 +378,8 @@ export async function listPendingLocalChanges(limit = 100): Promise<QueuedLocalC
     id: string; idempotency_key: string; table_name: string; operation: QueueOperation;
     payload_json: string; actor_user_id: string; created_at: string; attempts: number; last_error: string | null;
   }>>(
-    "SELECT id, idempotency_key, table_name, operation, payload_json, actor_user_id, created_at, attempts, last_error FROM local_sync_queue WHERE status IN ('pending','failed') ORDER BY created_at, rowid LIMIT $1",
-    [Math.max(1, Math.min(500, Math.floor(limit)))]
+    "SELECT id, idempotency_key, table_name, operation, payload_json, actor_user_id, created_at, attempts, last_error FROM local_sync_queue WHERE status = 'pending' OR (status = 'failed' AND (last_attempt_at IS NULL OR last_attempt_at <= $2)) ORDER BY created_at, rowid LIMIT $1",
+    [Math.max(1, Math.min(500, Math.floor(limit))), new Date(Date.now()-30_000).toISOString()]
   );
   return rows.map(row => ({
     id: row.id,
@@ -402,7 +402,7 @@ export async function setLocalChangeStatus(
   const db = await getDatabase();
   await initializeDesktopOfflineStore();
   await db.execute(
-    "UPDATE local_sync_queue SET status = $1, attempts = attempts + CASE WHEN $1 = 'syncing' THEN 1 ELSE 0 END, last_attempt_at = CASE WHEN $1 = 'syncing' THEN $2 ELSE last_attempt_at END, last_error = $3 WHERE id = $4",
+    "UPDATE local_sync_queue SET status = $1, attempts = attempts + CASE WHEN $1 = 'syncing' THEN 1 ELSE 0 END, last_attempt_at = CASE WHEN $1 IN ('syncing','failed') THEN $2 ELSE last_attempt_at END, last_error = $3 WHERE id = $4",
     [status, new Date().toISOString(), errorMessage || null, id]
   );
 }
