@@ -1,0 +1,225 @@
+import type Database from "@tauri-apps/plugin-sql";
+
+type LocalDb = InstanceType<typeof Database>;
+type QueueOperation = "insert" | "update" | "delete" | "upsert";
+
+export type QueuedLocalChange = {
+  id: string;
+  idempotency_key: string;
+  table_name: string;
+  operation: QueueOperation;
+  payload: Record<string, unknown>;
+  actor_user_id: string;
+  created_at: string;
+  attempts: number;
+  last_error: string | null;
+};
+
+const OFFLINE_TABLES = new Set([
+  "devices",
+  "device_sessions",
+  "session_orders",
+  "sales",
+  "expenses",
+  "products",
+  "bebo_menu",
+  "fridge_inventory_items",
+  "fridge_stocktakes",
+  "fridge_stocktake_items",
+  "fridge_stock_movements",
+  "drink_accounts",
+  "drink_account_orders",
+]);
+
+let databasePromise: Promise<LocalDb> | null = null;
+let initializationPromise: Promise<void> | null = null;
+
+export function isTauriDesktop(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+}
+
+function makeId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return "bebo-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+}
+
+async function getDatabase(): Promise<LocalDb> {
+  if (!isTauriDesktop()) throw new Error("local_database_available_only_in_desktop_app");
+  if (!databasePromise) {
+    databasePromise = import("@tauri-apps/plugin-sql").then(async ({ default: DatabasePlugin }) => {
+      return await DatabasePlugin.load("sqlite:bebo-local.db") as LocalDb;
+    }).catch((error) => {
+      databasePromise = null;
+      throw error;
+    });
+  }
+  return databasePromise;
+}
+
+/**
+ * Creates only local desktop tables. It never connects to Supabase and never
+ * changes remote application data.
+ */
+export async function initializeDesktopOfflineStore(): Promise<void> {
+  if (!isTauriDesktop()) return;
+  if (!initializationPromise) {
+    initializationPromise = (async () => {
+      const db = await getDatabase();
+      const statements = [
+        `CREATE TABLE IF NOT EXISTS local_meta (
+          key TEXT PRIMARY KEY NOT NULL,
+          value TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`,
+        `CREATE TABLE IF NOT EXISTS local_sync_queue (
+          id TEXT PRIMARY KEY NOT NULL,
+          idempotency_key TEXT NOT NULL UNIQUE,
+          table_name TEXT NOT NULL,
+          operation TEXT NOT NULL CHECK (operation IN ('insert','update','delete','upsert')),
+          payload_json TEXT NOT NULL,
+          actor_user_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','syncing','failed')),
+          attempts INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          last_attempt_at TEXT,
+          last_error TEXT,
+          synced_at TEXT
+        )`,
+        "CREATE INDEX IF NOT EXISTS idx_local_sync_queue_status_created ON local_sync_queue(status, created_at)",
+        `CREATE TABLE IF NOT EXISTS local_cached_records (
+          table_name TEXT NOT NULL,
+          record_id TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          cached_at TEXT NOT NULL,
+          PRIMARY KEY (table_name, record_id)
+        )`,
+        "CREATE INDEX IF NOT EXISTS idx_local_cached_records_table ON local_cached_records(table_name)",
+        `CREATE TABLE IF NOT EXISTS local_sync_conflicts (
+          id TEXT PRIMARY KEY NOT NULL,
+          queue_id TEXT NOT NULL,
+          table_name TEXT NOT NULL,
+          remote_payload_json TEXT,
+          local_payload_json TEXT NOT NULL,
+          detected_at TEXT NOT NULL,
+          resolution TEXT
+        )`
+      ];
+      for (const statement of statements) await db.execute(statement);
+      const now = new Date().toISOString();
+      await db.execute(
+        "INSERT INTO local_meta (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT(key) DO UPDATE SET updated_at = excluded.updated_at",
+        ["schema_version", "1", now]
+      );
+      await db.execute(
+        "INSERT INTO local_meta (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT(key) DO UPDATE SET updated_at = excluded.updated_at",
+        ["database_ready", "true", now]
+      );
+    })().catch((error) => {
+      initializationPromise = null;
+      throw error;
+    });
+  }
+  await initializationPromise;
+}
+
+export async function enqueueLocalChange(input: {
+  table: string;
+  operation: QueueOperation;
+  payload: Record<string, unknown>;
+  actorUserId: string;
+  idempotencyKey?: string;
+}): Promise<string> {
+  if (!OFFLINE_TABLES.has(input.table)) throw new Error("table_not_allowed_for_offline_queue");
+  if (!input.actorUserId.trim()) throw new Error("offline_actor_required");
+  const db = await getDatabase();
+  await initializeDesktopOfflineStore();
+  const id = makeId();
+  const createdAt = new Date().toISOString();
+  const idempotencyKey = input.idempotencyKey || makeId();
+  await db.execute(
+    `INSERT INTO local_sync_queue
+      (id, idempotency_key, table_name, operation, payload_json, actor_user_id, status, attempts, created_at)
+      VALUES ($1,$2,$3,$4,$5,$6,'pending',0,$7)`,
+    [id, idempotencyKey, input.table, input.operation, JSON.stringify(input.payload), input.actorUserId, createdAt]
+  );
+  return id;
+}
+
+export async function listPendingLocalChanges(limit = 100): Promise<QueuedLocalChange[]> {
+  const db = await getDatabase();
+  await initializeDesktopOfflineStore();
+  const rows = await db.select<Array<{
+    id: string; idempotency_key: string; table_name: string; operation: QueueOperation;
+    payload_json: string; actor_user_id: string; created_at: string; attempts: number; last_error: string | null;
+  }>>(
+    "SELECT id, idempotency_key, table_name, operation, payload_json, actor_user_id, created_at, attempts, last_error FROM local_sync_queue WHERE status IN ('pending','failed') ORDER BY created_at LIMIT $1",
+    [Math.max(1, Math.min(500, Math.floor(limit)))]
+  );
+  return rows.map(row => ({
+    id: row.id,
+    idempotency_key: row.idempotency_key,
+    table_name: row.table_name,
+    operation: row.operation,
+    payload: JSON.parse(row.payload_json) as Record<string, unknown>,
+    actor_user_id: row.actor_user_id,
+    created_at: row.created_at,
+    attempts: row.attempts,
+    last_error: row.last_error
+  }));
+}
+
+export async function setLocalChangeStatus(
+  id: string,
+  status: "pending" | "syncing" | "failed",
+  errorMessage?: string
+): Promise<void> {
+  const db = await getDatabase();
+  await initializeDesktopOfflineStore();
+  await db.execute(
+    "UPDATE local_sync_queue SET status = $1, attempts = attempts + CASE WHEN $1 = 'syncing' THEN 1 ELSE 0 END, last_attempt_at = CASE WHEN $1 = 'syncing' THEN $2 ELSE last_attempt_at END, last_error = $3 WHERE id = $4",
+    [status, new Date().toISOString(), errorMessage || null, id]
+  );
+}
+
+export async function acknowledgeLocalChange(id: string): Promise<void> {
+  const db = await getDatabase();
+  await initializeDesktopOfflineStore();
+  await db.execute("DELETE FROM local_sync_queue WHERE id = $1", [id]);
+}
+
+export async function saveLocalTableSnapshot(table: string, rows: Array<Record<string, unknown>>): Promise<void> {
+  if (!OFFLINE_TABLES.has(table)) throw new Error("table_not_allowed_for_local_cache");
+  const db = await getDatabase();
+  await initializeDesktopOfflineStore();
+  const cachedAt = new Date().toISOString();
+  await db.execute("DELETE FROM local_cached_records WHERE table_name = $1", [table]);
+  for (const row of rows) {
+    const recordId = typeof row.id === "string" ? row.id : null;
+    if (!recordId) continue;
+    await db.execute(
+      "INSERT OR REPLACE INTO local_cached_records (table_name, record_id, payload_json, cached_at) VALUES ($1,$2,$3,$4)",
+      [table, recordId, JSON.stringify(row), cachedAt]
+    );
+  }
+}
+
+export async function readLocalTableSnapshot<T extends Record<string, unknown> = Record<string, unknown>>(table: string): Promise<T[]> {
+  if (!OFFLINE_TABLES.has(table)) throw new Error("table_not_allowed_for_local_cache");
+  const db = await getDatabase();
+  await initializeDesktopOfflineStore();
+  const rows = await db.select<Array<{ payload_json: string }>>(
+    "SELECT payload_json FROM local_cached_records WHERE table_name = $1 ORDER BY record_id",
+    [table]
+  );
+  return rows.map(row => JSON.parse(row.payload_json) as T);
+}
+
+export async function countPendingLocalChanges(): Promise<number> {
+  const db = await getDatabase();
+  await initializeDesktopOfflineStore();
+  const rows = await db.select<Array<{ count: number }>>(
+    "SELECT COUNT(*) AS count FROM local_sync_queue"
+  );
+  return Number(rows[0]?.count || 0);
+}
