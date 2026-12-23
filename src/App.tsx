@@ -1657,42 +1657,77 @@ export default function App() {
       return;
     }
     setLedgerEditSaving(true);
+    let table:"sales"|"expenses";
+    let patch:Record<string,unknown>;
     if (ledgerEdit.kind==="sale") {
       const quantity=Number(ledgerEdit.quantity);
       const unitPrice=Number(ledgerEdit.unitPrice);
       if (!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unitPrice)||unitPrice<=0) {
-        setSalesError("راجع الكمية وسعر الوحدة.");
-        setLedgerEditSaving(false);
-        return;
+        setSalesError("راجع الكمية وسعر الوحدة.");setLedgerEditSaving(false);return;
       }
-      setSalesError("");
-      const {data,error}=await supabase.from("sales").update({
+      table="sales";
+      patch={
         product_name:title,quantity,unit_price:unitPrice,total_amount:quantity*unitPrice,
         payment_method:ledgerEdit.paymentMethod,notes:ledgerEdit.notes.trim()||null
-      }).eq("id",ledgerEdit.id).select("*").single();
-      if (error) setSalesError("تعذر تعديل عملية البيع. راجع الاتصال والصلاحيات.");
-      else {
-        setSales(old=>old.map(x=>x.id===ledgerEdit.id?data:x));
-        setLedgerEdit(null);
-      }
+      };
+      setSalesError("");
     } else {
       const amount=Number(ledgerEdit.amount);
       const category=ledgerEdit.category.trim();
       if (!category||!Number.isFinite(amount)||amount<=0) {
-        setExpensesError("راجع نوع المصروف والمبلغ.");
-        setLedgerEditSaving(false);
-        return;
+        setExpensesError("راجع نوع المصروف والمبلغ.");setLedgerEditSaving(false);return;
       }
+      table="expenses";
+      patch={title,category,amount,payment_method:ledgerEdit.paymentMethod,notes:ledgerEdit.notes.trim()||null};
       setExpensesError("");
-      const {data,error}=await supabase.from("expenses").update({
-        title,category,amount,payment_method:ledgerEdit.paymentMethod,
-        notes:ledgerEdit.notes.trim()||null
-      }).eq("id",ledgerEdit.id).select("*").single();
-      if (error) setExpensesError("تعذر تعديل المصروف. راجع الاتصال والصلاحيات.");
-      else {
-        setExpenses(old=>old.map(x=>x.id===ledgerEdit.id?data:x));
+    }
+
+    if(isTauriDesktop()){
+      const operationId=newLocalUUID();
+      const payload={id:ledgerEdit.id,...patch};
+      const applyLocal=async()=>{
+        await queueDesktopOfflineChange(table,"update",payload,[],operationId);
+        if(table==="sales")setSales(old=>old.map(x=>x.id===ledgerEdit.id?{...x,...patch}:x));
+        else setExpenses(old=>old.map(x=>x.id===ledgerEdit.id?{...x,...patch}:x));
+      };
+      try{
+        if(isDesktopNetworkOffline()){
+          await applyLocal();
+        }else{
+          const {data,error}=await supabase.rpc("apply_desktop_change",{
+            p_operation_id:operationId,p_table:table,p_operation:"update",p_payload:payload
+          });
+          if(error){
+            if(isDesktopConnectivityError(error)){
+              setDesktopCloudUnavailable(true);
+              await applyLocal();
+            }else throw error;
+          }else{
+            setDesktopCloudUnavailable(false);
+            const saved=data?.result||data;
+            if(table==="sales")setSales(old=>old.map(x=>x.id===ledgerEdit.id?saved:x));
+            else setExpenses(old=>old.map(x=>x.id===ledgerEdit.id?saved:x));
+            try{await upsertLocalCacheRows(table,[saved]);}
+            catch(cacheError){console.warn("BeBo ledger edit cache failed",cacheError);}
+          }
+        }
         setLedgerEdit(null);
-      }
+      }catch(error){
+        const message=error instanceof Error?error.message:"تعذر تعديل العملية.";
+        if(table==="sales")setSalesError("تعذر تعديل عملية البيع: "+message);
+        else setExpensesError("تعذر تعديل المصروف: "+message);
+      }finally{setLedgerEditSaving(false);}
+      return;
+    }
+
+    if (ledgerEdit.kind==="sale") {
+      const {data,error}=await supabase.from("sales").update(patch).eq("id",ledgerEdit.id).select("*").single();
+      if (error) setSalesError("تعذر تعديل عملية البيع. راجع الاتصال والصلاحيات.");
+      else {setSales(old=>old.map(x=>x.id===ledgerEdit.id?data:x));setLedgerEdit(null);}
+    } else {
+      const {data,error}=await supabase.from("expenses").update(patch).eq("id",ledgerEdit.id).select("*").single();
+      if (error) setExpensesError("تعذر تعديل المصروف. راجع الاتصال والصلاحيات.");
+      else {setExpenses(old=>old.map(x=>x.id===ledgerEdit.id?data:x));setLedgerEdit(null);}
     }
     setLedgerEditSaving(false);
   }
@@ -1700,6 +1735,32 @@ export default function App() {
   async function deleteSale(sale:any) {
     if (!isOwner || !window.confirm("متأكد إنك عايز تحذف عملية البيع دي؟")) return;
     setSalesError("");
+    if(isTauriDesktop()){
+      const operationId=newLocalUUID();
+      const applyLocal=async()=>{
+        await queueDesktopOfflineChange("sales","delete",{id:sale.id},[],operationId);
+        setSales(old=>old.filter(x=>x.id!==sale.id));
+      };
+      if(isDesktopNetworkOffline()){
+        try{await applyLocal();}catch(error){setSalesError(error instanceof Error?error.message:"تعذر حذف البيع محليًا.");}
+        return;
+      }
+      const {error}=await supabase.rpc("apply_desktop_change",{
+        p_operation_id:operationId,p_table:"sales",p_operation:"delete",p_payload:{id:sale.id}
+      });
+      if(error){
+        if(isDesktopConnectivityError(error)){
+          setDesktopCloudUnavailable(true);
+          try{await applyLocal();}catch(queueError){setSalesError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ الحذف محليًا.");}
+        }else setSalesError("تعذر حذف عملية البيع. راجع صلاحيات قاعدة البيانات.");
+      }else{
+        setDesktopCloudUnavailable(false);
+        setSales(old=>old.filter(x=>x.id!==sale.id));
+        try{await applyLocalChangeToSnapshot({table:"sales",operation:"delete",payload:{id:sale.id}});}
+        catch(cacheError){console.warn("BeBo sales cache delete failed",cacheError);}
+      }
+      return;
+    }
     const {error} = await supabase.from("sales").delete().eq("id",sale.id);
     if (error) setSalesError("تعذر حذف عملية البيع. راجع صلاحيات قاعدة البيانات.");
     else setSales(old=>old.filter(x=>x.id!==sale.id));
@@ -1708,6 +1769,32 @@ export default function App() {
   async function deleteExpense(item:any) {
     if (!isOwner || !window.confirm("متأكد إنك عايز تحذف المصروف ده؟")) return;
     setExpensesError("");
+    if(isTauriDesktop()){
+      const operationId=newLocalUUID();
+      const applyLocal=async()=>{
+        await queueDesktopOfflineChange("expenses","delete",{id:item.id},[],operationId);
+        setExpenses(old=>old.filter(x=>x.id!==item.id));
+      };
+      if(isDesktopNetworkOffline()){
+        try{await applyLocal();}catch(error){setExpensesError(error instanceof Error?error.message:"تعذر حذف المصروف محليًا.");}
+        return;
+      }
+      const {error}=await supabase.rpc("apply_desktop_change",{
+        p_operation_id:operationId,p_table:"expenses",p_operation:"delete",p_payload:{id:item.id}
+      });
+      if(error){
+        if(isDesktopConnectivityError(error)){
+          setDesktopCloudUnavailable(true);
+          try{await applyLocal();}catch(queueError){setExpensesError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ الحذف محليًا.");}
+        }else setExpensesError("تعذر حذف المصروف. راجع صلاحيات قاعدة البيانات.");
+      }else{
+        setDesktopCloudUnavailable(false);
+        setExpenses(old=>old.filter(x=>x.id!==item.id));
+        try{await applyLocalChangeToSnapshot({table:"expenses",operation:"delete",payload:{id:item.id}});}
+        catch(cacheError){console.warn("BeBo expenses cache delete failed",cacheError);}
+      }
+      return;
+    }
     const {error} = await supabase.from("expenses").delete().eq("id",item.id);
     if (error) setExpensesError("تعذر حذف المصروف. راجع صلاحيات قاعدة البيانات.");
     else setExpenses(old=>old.filter(x=>x.id!==item.id));
