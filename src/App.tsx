@@ -1407,55 +1407,112 @@ export default function App() {
 
   async function addFridgeItem() {
     if (!isAdmin) { setFridgeError("إضافة أصناف الجرد متاحة للأدمن فقط."); return; }
-    const name = fridgeNewName.trim();
-    const openingQuantity = Number(fridgeNewOpeningQuantity);
-    const price = Number(fridgeNewPrice);
-    const category = fridgeNewCategory.trim();
-    if (!name) { setFridgeError("اكتب اسم الصنف الأول."); return; }
-    if (!category) { setFridgeError("اختار قسم الصنف في المنيو."); return; }
-    if (fridgeNewPrice.trim() === "" || !Number.isFinite(price) || price < 0) {
-      setFridgeError("اكتب سعرًا صحيحًا للصنف."); return;
-    }
-    if (!Number.isInteger(openingQuantity) || openingQuantity < 0) {
-      setFridgeError("اكتب عددًا صحيحًا من صفر أو أكثر."); return;
-    }
-    setFridgeSaving(true); setFridgeError("");
-    const {data:userData}=await supabase.auth.getUser();
-    const {data:menuItem,error:menuError}=await supabase.from("bebo_menu").insert({
-      name_ar:name, category_ar:category, price, is_active:true
-    }).select("id,category_ar,name_ar,price,is_active").single();
-    if (menuError) {
-      setFridgeError(menuError.code==="23505"?"الصنف موجود بالفعل في نفس قسم المنيو.":"تعذر إضافة الصنف للمنيو. راجع البيانات والصلاحيات.");
-      setFridgeSaving(false);
-      return;
-    }
-    const {data,error} = await supabase.from("fridge_inventory_items").insert({
-      name, product_id:fridgeNewProductId || null, menu_item_id:menuItem.id, is_active:true
-    }).select("*").single();
-    if (error) {
-      await supabase.from("bebo_menu").delete().eq("id",menuItem.id);
-      setFridgeError(error.code==="23505"?"الصنف موجود بالفعل في جرد التلاجة. لم يتم الاحتفاظ بإضافة المنيو.":"تعذر ربط الصنف بجرد التلاجة، وتم التراجع عن إضافته للمنيو.");
-      setFridgeSaving(false);
-      return;
-    }
-    setFridgeItems(old=>[...old,data].sort((a,b)=>a.name.localeCompare(b.name,"ar")));
-    setFridgeMenuItems(old=>[...old,menuItem].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
-    setFridgeMovementItemId(old=>old || data.id);
-    if (openingQuantity > 0) {
-      const {data:movement,error:movementError}=await supabase.from("fridge_stock_movements").insert({
-        item_id:data.id, movement_type:"opening", quantity:openingQuantity,
-        period_month:fridgeMonth+"-01", created_by:userData.user?.id
-      }).select("*").single();
-      if (movementError) {
-        setFridgeError("اتضاف الصنف للمنيو والجرد، لكن تعذر حفظ رصيد البداية. استخدم إضافة كمية لتسجيل العدد.");
-      } else {
-        setFridgeMovements(old=>[...old,movement].sort((a,b)=>a.created_at.localeCompare(b.created_at)));
+    const name=fridgeNewName.trim();
+    const openingQuantity=Number(fridgeNewOpeningQuantity);
+    const price=Number(fridgeNewPrice);
+    const category=fridgeNewCategory.trim();
+    if(!name){setFridgeError("اكتب اسم الصنف الأول.");return;}
+    if(!category){setFridgeError("اختار قسم الصنف في المنيو.");return;}
+    if(fridgeNewPrice.trim()===""||!Number.isFinite(price)||price<0){setFridgeError("اكتب سعرًا صحيحًا للصنف.");return;}
+    if(!Number.isInteger(openingQuantity)||openingQuantity<0){setFridgeError("اكتب عددًا صحيحًا من صفر أو أكثر.");return;}
+
+    setFridgeSaving(true);setFridgeError("");
+    try{
+      const actorId=await getDesktopActorUserId();
+      if(isTauriDesktop()&&!actorId)throw new Error("جلسة الدخول غير متاحة.");
+      const now=new Date().toISOString();
+      const menuItem={
+        id:newLocalUUID(),name_ar:name,category_ar:category,price,is_active:true,created_at:now
+      };
+      const inventoryItem={
+        id:newLocalUUID(),name,product_id:fridgeNewProductId||null,
+        menu_item_id:menuItem.id,is_active:true,created_at:now
+      };
+      const openingMovement=openingQuantity>0?{
+        id:newLocalUUID(),item_id:inventoryItem.id,movement_type:"opening",
+        quantity:openingQuantity,period_month:fridgeMonth+"-01",
+        source_table:null,source_id:null,notes:null,created_by:actorId,created_at:now
+      }:null;
+
+      if(isTauriDesktop()){
+        const changes:any[]=[
+          {table:"bebo_menu",operation:"insert",payload:menuItem},
+          {table:"fridge_inventory_items",operation:"insert",payload:inventoryItem}
+        ];
+        if(openingMovement)changes.push({table:"fridge_stock_movements",operation:"insert",payload:openingMovement});
+
+        const queueRemaining=async(from:number)=>{
+          await queueDesktopOfflineBatch(changes.slice(from));
+          setDesktopCloudUnavailable(true);
+        };
+        if(isDesktopNetworkOffline()){
+          await queueRemaining(0);
+        }else{
+          let completed=0;
+          for(let i=0;i<changes.length;i++){
+            const change=changes[i];
+            const {data,error}=await supabase.rpc("apply_desktop_change",{
+              p_operation_id:newLocalUUID(),p_table:change.table,p_operation:change.operation,p_payload:change.payload
+            });
+            if(error){
+              if(isDesktopConnectivityError(error)){
+                await queueRemaining(i);
+                break;
+              }
+              if(error.code==="23505")throw new Error("الصنف موجود بالفعل في المنيو أو جرد التلاجة.");
+              throw new Error("تعذر إضافة الصنف: "+(error.message||"راجع الصلاحيات."));
+            }
+            completed++;
+            setDesktopCloudUnavailable(false);
+          }
+          if(completed===changes.length){
+            try{
+              await Promise.all([
+                upsertLocalCacheRows("bebo_menu",[menuItem]),
+                upsertLocalCacheRows("fridge_inventory_items",[inventoryItem]),
+                ...(openingMovement?[upsertLocalCacheRows("fridge_stock_movements",[openingMovement])]:[])
+              ]);
+            }catch(cacheError){console.warn("BeBo fridge item cache failed",cacheError);}
+          }
+        }
+      }else{
+        const {data:menuData,error:menuError}=await supabase.from("bebo_menu").insert({
+          name_ar:name,category_ar:category,price,is_active:true
+        }).select("id,category_ar,name_ar,price,is_active").single();
+        if(menuError)throw new Error(menuError.code==="23505"?"الصنف موجود بالفعل في نفس قسم المنيو.":"تعذر إضافة الصنف للمنيو.");
+        const {data:inventoryData,error:inventoryError}=await supabase.from("fridge_inventory_items").insert({
+          name,product_id:fridgeNewProductId||null,menu_item_id:menuData.id,is_active:true
+        }).select("*").single();
+        if(inventoryError){
+          await supabase.from("bebo_menu").delete().eq("id",menuData.id);
+          throw new Error("تعذر ربط الصنف بجرد التلاجة، وتم التراجع عن إضافته للمنيو.");
+        }
+        setFridgeMenuItems(old=>[...old,menuData]);
+        setFridgeItems(old=>[...old,inventoryData]);
+        if(openingQuantity>0){
+          const {data:movement,error:movementError}=await supabase.from("fridge_stock_movements").insert({
+            item_id:inventoryData.id,movement_type:"opening",quantity:openingQuantity,
+            period_month:fridgeMonth+"-01",created_by:actorId
+          }).select("*").single();
+          if(movementError)setFridgeError("اتضاف الصنف للمنيو والجرد، لكن تعذر حفظ رصيد البداية. استخدم إضافة كمية لتسجيل العدد.");
+          else setFridgeMovements(old=>[...old,movement]);
+        }
+        setFridgeMovementItemId(old=>old||inventoryData.id);
+        setFridgeNewName("");setFridgeNewOpeningQuantity("0");setFridgeNewPrice("");
+        setFridgeNewCategory("");setFridgeNewProductId("");setFridgeAddModalOpen(false);
+        setFridgeSaving(false);
+        return;
       }
-    }
-    setFridgeNewName(""); setFridgeNewOpeningQuantity("0");
-    setFridgeNewPrice(""); setFridgeNewCategory(""); setFridgeNewProductId("");
-    setFridgeAddModalOpen(false);
-    setFridgeSaving(false);
+
+      setFridgeItems(old=>[...old,inventoryItem].sort((a,b)=>a.name.localeCompare(b.name,"ar")));
+      setFridgeMenuItems(old=>[...old,menuItem].sort((a,b)=>a.category_ar.localeCompare(b.category_ar,"ar")||a.name_ar.localeCompare(b.name_ar,"ar")));
+      if(openingMovement)setFridgeMovements(old=>[...old,openingMovement].sort((a,b)=>a.created_at.localeCompare(b.created_at)));
+      setFridgeMovementItemId(old=>old||inventoryItem.id);
+      setFridgeNewName("");setFridgeNewOpeningQuantity("0");setFridgeNewPrice("");
+      setFridgeNewCategory("");setFridgeNewProductId("");setFridgeAddModalOpen(false);
+    }catch(error){
+      setFridgeError(error instanceof Error?error.message:"تعذر إضافة الصنف للمنيو والجرد.");
+    }finally{setFridgeSaving(false);}
   }
 
   async function addFridgeMovement(e: FormEvent<HTMLFormElement>) {
