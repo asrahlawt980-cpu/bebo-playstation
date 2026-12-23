@@ -920,6 +920,18 @@ export default function App() {
 
   async function ensureDrinkAccount(type:"mohamed"|"external") {
     if (drinkAccounts[type]) return drinkAccounts[type];
+    if (isDesktopNetworkOffline()) {
+      const actorId = await getDesktopActorUserId();
+      if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
+      const account = {
+        id:newLocalUUID(),account_type:type,opened_at:new Date().toISOString(),
+        closed_at:null,created_by:actorId
+      };
+      await queueDesktopOfflineChange("drink_accounts","insert",account);
+      setDrinkAccounts(old=>({...old,[type]:account}));
+      setDrinkAccountOrders(old=>({...old,[type]:[]}));
+      return account;
+    }
     const {data:userData}=await supabase.auth.getUser();
     const {data,error}=await supabase.from("drink_accounts").insert({account_type:type,created_by:userData.user?.id}).select("*").single();
     if (error) {
@@ -957,15 +969,21 @@ export default function App() {
     setDrinkAccountSaving(true);setDrinkAccountError("");
     try {
       const account=await ensureDrinkAccount(type);
-      const {data:userData}=await supabase.auth.getUser();
+      const actorId = isDesktopNetworkOffline() ? await getDesktopActorUserId() : (await supabase.auth.getUser()).data.user?.id;
       const rows=drafts.flatMap(draft=>{
         const item=menuItems.find(x=>x.id===draft.itemId);
-        return item?[{account_id:account.id,menu_item_id:item.id,item_name:item.name_ar,quantity:draft.quantity,unit_price:Number(item.price),note:null,created_by:userData.user?.id}]:[];
+        return item?[{id:newLocalUUID(),account_id:account.id,menu_item_id:item.id,item_name:item.name_ar,quantity:draft.quantity,unit_price:Number(item.price),note:null,created_by:actorId,created_at:new Date().toISOString()}]:[];
       });
       if(rows.length!==drafts.length)throw new Error("menu_item_unavailable");
-      const {data,error}=await supabase.from("drink_account_orders").insert(rows).select("*");
-      if(error)throw error;
-      setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),...(data||[])]}));
+      let savedRows = rows;
+      if (isDesktopNetworkOffline()) {
+        for (const row of rows) await queueDesktopOfflineChange("drink_account_orders","insert",row);
+      } else {
+        const {data,error}=await supabase.from("drink_account_orders").insert(rows).select("*");
+        if(error)throw error;
+        savedRows = data || [];
+      }
+      setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),...savedRows]}));
       setDrinkAccountDrafts(old=>({...old,[type]:[]}));
       setDrinkAccountReviewOpen(false);
       setDrinkAccountModalType(null);
@@ -986,8 +1004,17 @@ export default function App() {
       return;
     }
     setDrinkAccountSaving(true);setDrinkAccountError("");setDrinkAccountNotice("");
-    const {error}=await supabase.from("drink_accounts").update({closed_at:new Date().toISOString()}).eq("id",account.id).is("closed_at",null);
-    if(error) {
+    const closedAt = new Date().toISOString();
+    let closeError: any = null;
+    if (isDesktopNetworkOffline()) {
+      try {
+        await queueDesktopOfflineChange("drink_accounts","update",{id:account.id,closed_at:closedAt});
+      } catch (error) { closeError = error; }
+    } else {
+      const {error}=await supabase.from("drink_accounts").update({closed_at:closedAt}).eq("id",account.id).is("closed_at",null);
+      closeError = error;
+    }
+    if(closeError) {
       setDrinkAccountError("تعذر إغلاق الحساب. الطلبات محفوظة كما هي، حاول مرة أخرى.");
     } else {
       setDrinkAccounts(old=>({...old,[type]:null}));
@@ -1003,6 +1030,13 @@ export default function App() {
   async function deleteDrinkAccountOrder(type:"mohamed"|"external",order:any) {
     if(!isOwner)return;
     if(!window.confirm("حذف الطلب ده؟"))return;
+    if (isDesktopNetworkOffline()) {
+      try {
+        await queueDesktopOfflineChange("drink_account_orders","delete",{id:order.id});
+        setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
+      } catch { setDrinkAccountError("تعذر حذف الطلب محليًا."); }
+      return;
+    }
     const {error}=await supabase.from("drink_account_orders").delete().eq("id",order.id);
     if(error)setDrinkAccountError("تعذر حذف الطلب.");
     else setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
@@ -1638,6 +1672,15 @@ export default function App() {
   }
   async function removeDrink(sessionId:string, orderId:string) {
     if (!isOwner) { setDeviceError("حذف طلبات الروم متاح للمالك فقط."); return; }
+    if (isDesktopNetworkOffline()) {
+      try {
+        await queueDesktopOfflineChange("session_orders","delete",{id:orderId});
+        setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
+      } catch (offlineError) {
+        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر حذف الطلب محليًا.");
+      }
+      return;
+    }
     const {error}=await supabase.from("session_orders").delete().eq("id",orderId);
     if(error) {setDeviceError("تعذر حذف الطلب.");return;}
     setSessionOrders(old=>({...old,[sessionId]:(old[sessionId]||[]).filter(x=>x.id!==orderId)}));
