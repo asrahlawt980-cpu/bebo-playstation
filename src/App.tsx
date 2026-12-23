@@ -1703,7 +1703,19 @@ export default function App() {
       const pendingFridgeItems=isTauriDesktop()
         ?(await Promise.all(fridgeItems.map((item:any)=>hasPendingLocalChange("fridge_inventory_items",item.id)))).some(Boolean)
         :false;
-      let cloudUnavailable=isDesktopNetworkOffline()||pendingStocktakeHeader||pendingStocktakeDetails||pendingFridgeItems;
+      const pendingStockMovements=isTauriDesktop()
+        ?(await Promise.all(fridgeItems.map((item:any)=>hasPendingLocalChange("fridge_stock_movements",item.id,"item_id")))).some(Boolean)
+        :false;
+      const pendingSalesOrOrders=isTauriDesktop()
+        ?(await Promise.all(fridgeItems.flatMap((item:any)=>[
+          ...(item.product_id?[hasPendingLocalChange("sales",item.product_id,"product_id")]:[]),
+          ...(item.menu_item_id?[
+            hasPendingLocalChange("session_orders",item.menu_item_id,"menu_item_id"),
+            hasPendingLocalChange("drink_account_orders",item.menu_item_id,"menu_item_id")
+          ]:[])
+        ]))).some(Boolean)
+        :false;
+      let cloudUnavailable=isDesktopNetworkOffline()||pendingStocktakeHeader||pendingStocktakeDetails||pendingFridgeItems||pendingStockMovements||pendingSalesOrOrders;
 
       if(isTauriDesktop()&&!cloudUnavailable){
         const remoteHeader=await supabase.from("fridge_stocktakes").select("*").eq("period_month",period).maybeSingle();
