@@ -50,7 +50,9 @@ export default function App() {
   const [drinkSaving, setDrinkSaving] = useState(false);
   const [drinkAccounts, setDrinkAccounts] = useState<Record<string,any|null>>({mohamed:null,external:null});
   const [drinkAccountOrders, setDrinkAccountOrders] = useState<Record<string,any[]>>({mohamed:[],external:[]});
-  const [drinkAccountForms, setDrinkAccountForms] = useState<Record<string,{name:string;quantity:string;price:string;note:string}>>({mohamed:{name:"",quantity:"1",price:"",note:""},external:{name:"",quantity:"1",price:"",note:""}});
+  const [drinkAccountModalType, setDrinkAccountModalType] = useState<"mohamed"|"external"|null>(null);
+  const [drinkAccountDrafts, setDrinkAccountDrafts] = useState<Record<string,{itemId:string;quantity:number}[]>>({mohamed:[],external:[]});
+  const [drinkAccountReviewOpen, setDrinkAccountReviewOpen] = useState(false);
   const [drinkAccountError, setDrinkAccountError] = useState("");
   const [drinkAccountSaving, setDrinkAccountSaving] = useState(false);
   const [menuPrices, setMenuPrices] = useState<Record<string,string>>({});
@@ -577,22 +579,48 @@ export default function App() {
     return data;
   }
 
-  async function addMenuDrinkToAccount(type:"mohamed"|"external",item:{id:string;name_ar:string;price:number}) {
+  function addDrinkAccountDraft(type:"mohamed"|"external",itemId:string) {
+    setDrinkAccountDrafts(old=>{
+      const current=old[type]||[];
+      const exists=current.find(x=>x.itemId===itemId);
+      return {...old,[type]:exists
+        ?current.map(x=>x.itemId===itemId?{...x,quantity:x.quantity+1}:x)
+        :[...current,{itemId,quantity:1}]};
+    });
+  }
+
+  function changeDrinkAccountDraftQuantity(type:"mohamed"|"external",itemId:string,delta:number) {
+    setDrinkAccountDrafts(old=>{
+      const current=old[type]||[];
+      const next=current.map(x=>x.itemId===itemId?{...x,quantity:x.quantity+delta}:x).filter(x=>x.quantity>0);
+      return {...old,[type]:next};
+    });
+  }
+
+  async function saveDrinkAccountDraft(type:"mohamed"|"external") {
     if(drinkAccountSaving)return;
+    const drafts=drinkAccountDrafts[type]||[];
+    if(drafts.length===0)return;
     setDrinkAccountSaving(true);setDrinkAccountError("");
     try {
       const account=await ensureDrinkAccount(type);
       const {data:userData}=await supabase.auth.getUser();
-      const {data,error}=await supabase.from("drink_account_orders").insert({
-        account_id:account.id,item_name:item.name_ar,quantity:1,unit_price:Number(item.price),
-        note:null,created_by:userData.user?.id
-      }).select("*").single();
-      if(error) throw error;
-      setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),data]}));
+      const rows=drafts.flatMap(draft=>{
+        const item=menuItems.find(x=>x.id===draft.itemId);
+        return item?[{account_id:account.id,item_name:item.name_ar,quantity:draft.quantity,unit_price:Number(item.price),note:null,created_by:userData.user?.id}]:[];
+      });
+      if(rows.length!==drafts.length)throw new Error("menu_item_unavailable");
+      const {data,error}=await supabase.from("drink_account_orders").insert(rows).select("*");
+      if(error)throw error;
+      setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),...(data||[])]}));
+      setDrinkAccountDrafts(old=>({...old,[type]:[]}));
+      setDrinkAccountReviewOpen(false);
+      setDrinkAccountModalType(null);
     } catch {
-      setDrinkAccountError("تعذر إضافة المشروب. حاول مرة أخرى.");
+      setDrinkAccountError("تعذر إضافة الطلبات. راجع المنيو وحاول مرة أخرى.");
+    } finally {
+      setDrinkAccountSaving(false);
     }
-    setDrinkAccountSaving(false);
   }
 
   async function closeDrinkAccount(type:"mohamed"|"external") {
@@ -1251,15 +1279,11 @@ export default function App() {
               const total=orders.reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0);
               return <section className="device-card drink-account-card" key={type}>
                 <div className="device-card-head"><div className="device-icon drink-account-icon"><ShoppingCart/></div><span className={`device-status ${account?"available":"maintenance"}`}>{account?"الحساب مفتوح":"جاهز للبدء"}</span></div><h3 className="drink-account-title">{title}</h3><p className="drink-account-subtitle">{subtitle}</p>
-                <div className="drink-account-menu">
-                  <div className="drink-orders-heading"><h4>اختار من منيو بيبو</h4><span>اضغط على المشروب لإضافته للحساب</span></div>
-                  {menuItems.length===0?<p className="menu-readonly-note">لا توجد مشروبات مفعّلة في المنيو حاليًا.</p>:
-                    [...new Set(menuItems.map(item=>item.category_ar))].map(category=><div className="drink-menu-category" key={category}>
-                      <h4>{category}</h4>
-                      <div className="drink-menu-grid">{menuItems.filter(item=>item.category_ar===category).map(item=><button type="button" className="drink-menu-item" key={item.id} disabled={drinkAccountSaving} onClick={()=>addMenuDrinkToAccount(type,item)}>
-                        <span>{item.name_ar}</span><strong>{Number(item.price).toFixed(2)} ج</strong><small>＋ إضافة للحساب</small>
-                      </button>)}</div>
-                    </div>)}
+                <div className="drink-account-add-area">
+                  <button type="button" className="drink-account-add-button" disabled={drinkAccountSaving||menuItems.length===0} onClick={()=>{setDrinkAccountDrafts(old=>({...old,[type]:[]}));setDrinkAccountReviewOpen(false);setDrinkAccountModalType(type);}}>
+                    <span>＋</span> إضافة مشروبات
+                  </button>
+                  <small>{menuItems.length===0?"لا توجد مشروبات مفعّلة في المنيو حاليًا.":"اختار المشروبات والكميات من المنيو عند الضغط على الزر."}</small>
                 </div>
                 <div className="drink-orders-panel"><div className="drink-orders-heading"><h4>الطلبات المضافة</h4><span>{orders.length} طلب</span></div>
                   {orders.length===0?<p>لسه مفيش طلبات في الحساب.</p>:<div className="sales-table-wrap"><table className="sales-table"><thead><tr><th>الطلب</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الملاحظة</th>{isOwner&&<th>حذف</th>}</tr></thead><tbody>{orders.map((o:any)=><tr key={o.id}><td>{o.item_name}</td><td>{o.quantity}</td><td>{Number(o.unit_price).toFixed(2)} ج</td><td>{(Number(o.unit_price)*Number(o.quantity)).toFixed(2)} ج</td><td>{o.note||"—"}</td>{isOwner&&<td><button type="button" onClick={()=>deleteDrinkAccountOrder(type,o)}>حذف</button></td>}</tr>)}</tbody></table></div>}
@@ -1608,6 +1632,57 @@ export default function App() {
               <div className="drink-menu-footer">
                 <button type="button" className="drink-review-back" disabled={drinkSaving} onClick={()=>setDrinkReviewOpen(false)}>رجوع للتعديل</button>
                 <button type="button" disabled={drinkSaving||(drinkDrafts[drinkModalDeviceId]||[]).length===0} onClick={()=>addDrink(drinkModalDeviceId)}>{drinkSaving?"جاري الإضافة...":"تأكيد وإضافة للروم"}</button>
+              </div>
+            </>}
+          </section>
+        </div>}
+        {drinkAccountModalType && <div className="invoice-overlay" role="presentation" onClick={()=>{if(!drinkAccountSaving){setDrinkAccountModalType(null);setDrinkAccountReviewOpen(false);}}}>
+          <section className="drink-menu-modal" role="dialog" aria-modal="true" aria-labelledby="drink-account-menu-title" onClick={e=>e.stopPropagation()}>
+            <div className="invoice-modal-head">
+              <div><span>BeBo PlayStation</span><h2 id="drink-account-menu-title">{drinkAccountReviewOpen?"مراجعة المشروبات":"إضافة مشروبات للحساب"}</h2></div>
+              <button type="button" aria-label="إغلاق قائمة المشروبات" disabled={drinkAccountSaving} onClick={()=>{setDrinkAccountModalType(null);setDrinkAccountReviewOpen(false);}}>×</button>
+            </div>
+            <div className="invoice-device-name">{drinkAccountModalType==="mohamed"?"محمد الحلاق":"خارجي"}</div>
+            {!drinkAccountReviewOpen ? <>
+              <p className="drink-draft-hint">اضغط على المشروب لإضافته، وكل ضغطة إضافية تزود الكمية.</p>
+              {menuItems.length===0 ? <div className="devices-loading">مفيش مشروبات مضافة للمنيو حاليًا.</div> : <div className="drink-menu-list">
+                {[...new Set(menuItems.map(item=>item.category_ar))].map(category=><div className="drink-menu-category" key={category}>
+                  <h3>{category}</h3>
+                  <div className="drink-menu-grid">
+                    {menuItems.filter(item=>item.category_ar===category).map(item=>{
+                      const draft=(drinkAccountDrafts[drinkAccountModalType]||[]).find(x=>x.itemId===item.id);
+                      return <button type="button" key={item.id} className={draft?"drink-menu-item selected":"drink-menu-item"} onClick={()=>addDrinkAccountDraft(drinkAccountModalType,item.id)}>
+                        <span>{item.name_ar}</span><strong>{Number(item.price).toFixed(2)} ج</strong>
+                        {draft&&<small>الكمية المختارة: {draft.quantity}</small>}
+                      </button>;
+                    })}
+                  </div>
+                </div>)}
+              </div>}
+              <div className="drink-menu-footer">
+                <span>عدد الأصناف: {(drinkAccountDrafts[drinkAccountModalType]||[]).length} — إجمالي الكمية: {(drinkAccountDrafts[drinkAccountModalType]||[]).reduce((n,x)=>n+x.quantity,0)}</span>
+                <button type="button" disabled={(drinkAccountDrafts[drinkAccountModalType]||[]).length===0} onClick={()=>setDrinkAccountReviewOpen(true)}>مراجعة الطلب</button>
+              </div>
+            </> : <>
+              <div className="drink-review-list">
+                {(drinkAccountDrafts[drinkAccountModalType]||[]).map(draft=>{
+                  const item=menuItems.find(x=>x.id===draft.itemId);
+                  if(!item)return null;
+                  return <div className="drink-review-row" key={draft.itemId}>
+                    <div><strong>{item.name_ar}</strong><small>{Number(item.price).toFixed(2)} ج × {draft.quantity}</small></div>
+                    <div className="drink-review-quantity">
+                      <button type="button" onClick={()=>changeDrinkAccountDraftQuantity(drinkAccountModalType,draft.itemId,-1)}>−</button>
+                      <b>{draft.quantity}</b>
+                      <button type="button" onClick={()=>changeDrinkAccountDraftQuantity(drinkAccountModalType,draft.itemId,1)}>＋</button>
+                    </div>
+                    <strong>{(Number(item.price)*draft.quantity).toFixed(2)} ج</strong>
+                  </div>;
+                })}
+              </div>
+              <div className="drink-review-total"><span>الإجمالي قبل الإضافة</span><strong>{(drinkAccountDrafts[drinkAccountModalType]||[]).reduce((sum,draft)=>{const item=menuItems.find(x=>x.id===draft.itemId);return sum+(item?Number(item.price)*draft.quantity:0);},0).toFixed(2)} جنيه</strong></div>
+              <div className="drink-menu-footer">
+                <button type="button" className="drink-review-back" disabled={drinkAccountSaving} onClick={()=>setDrinkAccountReviewOpen(false)}>رجوع للتعديل</button>
+                <button type="button" disabled={drinkAccountSaving||(drinkAccountDrafts[drinkAccountModalType]||[]).length===0} onClick={()=>saveDrinkAccountDraft(drinkAccountModalType)}>{drinkAccountSaving?"جاري الإضافة...":"تأكيد وإضافة للحساب"}</button>
               </div>
             </>}
           </section>
