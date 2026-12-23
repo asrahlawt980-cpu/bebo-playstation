@@ -1351,9 +1351,13 @@ export default function App() {
         setDesktopCloudUnavailable(false);
         try{
           await Promise.all([
+            upsertLocalCacheRows("drink_accounts",[archivedAccount]),
             upsertLocalCacheRows("drink_accounts_archive",[archivedAccount]),
             ...(drinkAccountOrders[type]||[]).length
-              ?[upsertLocalCacheRows("drink_account_orders_archive",drinkAccountOrders[type]||[])]
+              ?[
+                upsertLocalCacheRows("drink_account_orders",drinkAccountOrders[type]||[]),
+                upsertLocalCacheRows("drink_account_orders_archive",drinkAccountOrders[type]||[])
+              ]
               :[]
           ]);
         }catch(cacheError){console.warn("BeBo drink account archive cache failed",cacheError);}
