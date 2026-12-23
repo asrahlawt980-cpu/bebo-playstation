@@ -21,12 +21,13 @@ create table if not exists public.drink_account_orders (
 );
 alter table public.drink_accounts enable row level security;
 alter table public.drink_account_orders enable row level security;
-grant select, insert, update on public.drink_accounts to authenticated;
+grant select, insert on public.drink_accounts to authenticated;
+grant update (closed_at) on public.drink_accounts to authenticated;
 grant select, insert, delete on public.drink_account_orders to authenticated;
 drop policy if exists "Authenticated read drink accounts" on public.drink_accounts;
 create policy "Authenticated read drink accounts" on public.drink_accounts for select to authenticated using (true);
 drop policy if exists "Staff open drink accounts" on public.drink_accounts;
-create policy "Staff open drink accounts" on public.drink_accounts for insert to authenticated with check (created_by = auth.uid());
+create policy "Staff open drink accounts" on public.drink_accounts for insert to authenticated with check (created_by = auth.uid() and closed_at is null);
 drop policy if exists "Staff close drink accounts" on public.drink_accounts;
 create policy "Staff close drink accounts" on public.drink_accounts for update to authenticated using (closed_at is null) with check (closed_at is not null);
 drop policy if exists "Authenticated read drink orders" on public.drink_account_orders;
