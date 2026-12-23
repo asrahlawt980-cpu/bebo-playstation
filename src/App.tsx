@@ -43,11 +43,9 @@ export default function App() {
   const [menuItems, setMenuItems] = useState<{id:string;category_ar:string;name_ar:string;price:number;is_active:boolean}[]>([]);
   const [activeSessions, setActiveSessions] = useState<Record<string,any>>({});
   const [sessionOrders, setSessionOrders] = useState<Record<string,any[]>>({});
-  const [selectedDrinks, setSelectedDrinks] = useState<Record<string,string>>({});
   const [drinkModalDeviceId, setDrinkModalDeviceId] = useState<string | null>(null);
   const [drinkDrafts, setDrinkDrafts] = useState<Record<string,{itemId:string;quantity:number}[]>>({});
   const [drinkReviewOpen, setDrinkReviewOpen] = useState(false);
-  const [drinkQuantity, setDrinkQuantity] = useState("1");
   const [drinkSaving, setDrinkSaving] = useState(false);
   const [menuPrices, setMenuPrices] = useState<Record<string,string>>({});
   const [newDrinkName, setNewDrinkName] = useState("");
