@@ -47,6 +47,14 @@ export default function App() {
   const [drinkDrafts, setDrinkDrafts] = useState<Record<string,{itemId:string;quantity:number}[]>>({});
   const [drinkReviewOpen, setDrinkReviewOpen] = useState(false);
   const [drinkSaving, setDrinkSaving] = useState(false);
+  const [drinkAccounts, setDrinkAccounts] = useState<Record<string,any|null>>({mohamed:null,external:null});
+  const [drinkAccountOrders, setDrinkAccountOrders] = useState<Record<string,any[]>>({mohamed:[],external:[]});
+  const [drinkAccountName, setDrinkAccountName] = useState("");
+  const [drinkAccountQuantity, setDrinkAccountQuantity] = useState("1");
+  const [drinkAccountPrice, setDrinkAccountPrice] = useState("");
+  const [drinkAccountNote, setDrinkAccountNote] = useState("");
+  const [drinkAccountError, setDrinkAccountError] = useState("");
+  const [drinkAccountSaving, setDrinkAccountSaving] = useState(false);
   const [menuPrices, setMenuPrices] = useState<Record<string,string>>({});
   const [newDrinkName, setNewDrinkName] = useState("");
   const [newDrinkPrice, setNewDrinkPrice] = useState("");
@@ -121,7 +129,7 @@ export default function App() {
 
   useEffect(() => {
     if (!profile) return;
-    const allowedSections = ["الرئيسية","الأجهزة","منيو بيبو","الجلسات","المبيعات","جرد التلاجة","المصروفات","الخزنة والتقارير", ...(profile.role === "owner" ? ["الموظفين"] : [])];
+    const allowedSections = ["الرئيسية","الأجهزة","منيو بيبو","الجلسات","المبيعات","المشروبات","جرد التلاجة","المصروفات","الخزنة والتقارير", ...(profile.role === "owner" ? ["الموظفين"] : [])];
     if (!allowedSections.includes(activeSection)) setActiveSection("الرئيسية");
     else localStorage.setItem("bebo_active_section", activeSection);
   }, [profile, activeSection]);
@@ -525,6 +533,94 @@ export default function App() {
     loadFridge();
     return () => { alive = false; };
   }, [profile, activeSection, fridgeMonth]);
+
+  useEffect(() => {
+    if (!profile || activeSection !== "المشروبات") return;
+    let alive = true;
+    async function loadDrinkAccounts() {
+      setDrinkAccountError("");
+      const [accountsResult,ordersResult] = await Promise.all([
+        supabase.from("drink_accounts").select("*").order("opened_at",{ascending:false}),
+        supabase.from("drink_account_orders").select("*").order("created_at",{ascending:true})
+      ]);
+      if (!alive) return;
+      if (accountsResult.error || ordersResult.error) {
+        setDrinkAccountError("تعذر تحميل حسابات المشروبات. تأكد من تنفيذ تحديث قاعدة البيانات.");
+        return;
+      }
+      const accountRows=accountsResult.data||[];
+      const orderRows=ordersResult.data||[];
+      const current:Record<string,any|null>={mohamed:null,external:null};
+      const grouped:Record<string,any[]>={mohamed:[],external:[]};
+      accountRows.filter((x:any)=>!x.closed_at).forEach((x:any)=>{current[x.account_type]=x;});
+      accountRows.forEach((account:any)=>{
+        const rows=orderRows.filter((o:any)=>o.account_id===account.id);
+        if (account.closed_at) return;
+        grouped[account.account_type]=rows;
+      });
+      setDrinkAccounts(current);
+      setDrinkAccountOrders(grouped);
+    }
+    loadDrinkAccounts();
+    return ()=>{alive=false;};
+  },[profile,activeSection]);
+
+  async function ensureDrinkAccount(type:"mohamed"|"external") {
+    if (drinkAccounts[type]) return drinkAccounts[type];
+    const {data:userData}=await supabase.auth.getUser();
+    const {data,error}=await supabase.from("drink_accounts").insert({account_type:type,created_by:userData.user?.id}).select("*").single();
+    if (error) {
+      const retry=await supabase.from("drink_accounts").select("*").eq("account_type",type).is("closed_at",null).maybeSingle();
+      if (retry.data) {setDrinkAccounts(old=>({...old,[type]:retry.data}));return retry.data;}
+      throw error;
+    }
+    setDrinkAccounts(old=>({...old,[type]:data}));
+    setDrinkAccountOrders(old=>({...old,[type]:[]}));
+    return data;
+  }
+
+  async function addDrinkAccountOrder(type:"mohamed"|"external",e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const name=drinkAccountName.trim();
+    const quantity=Number(drinkAccountQuantity);
+    const price=Number(drinkAccountPrice);
+    if(!name||!Number.isInteger(quantity)||quantity<1||drinkAccountPrice.trim()===""||!Number.isFinite(price)||price<0){
+      setDrinkAccountError("اكتب اسم الطلب والكمية والسعر بشكل صحيح.");return;
+    }
+    setDrinkAccountSaving(true);setDrinkAccountError("");
+    try {
+      const account=await ensureDrinkAccount(type);
+      const {data:userData}=await supabase.auth.getUser();
+      const {data,error}=await supabase.from("drink_account_orders").insert({
+        account_id:account.id,item_name:name,quantity,unit_price:price,
+        note:drinkAccountNote.trim()||null,created_by:userData.user?.id
+      }).select("*").single();
+      if(error) throw error;
+      setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),data]}));
+      setDrinkAccountName("");setDrinkAccountQuantity("1");setDrinkAccountPrice("");setDrinkAccountNote("");
+    } catch {
+      setDrinkAccountError("تعذر إضافة الطلب. تأكد من أن الحساب مفتوح وحاول مرة أخرى.");
+    }
+    setDrinkAccountSaving(false);
+  }
+
+  async function closeDrinkAccount(type:"mohamed"|"external") {
+    const account=drinkAccounts[type];
+    if(!account||!window.confirm("تأكيد إغلاق الحساب؟ سيتم حفظ الطلبات في السجل."))return;
+    setDrinkAccountSaving(true);setDrinkAccountError("");
+    const {error}=await supabase.from("drink_accounts").update({closed_at:new Date().toISOString()}).eq("id",account.id).is("closed_at",null);
+    if(error)setDrinkAccountError("تعذر إغلاق الحساب. حاول مرة أخرى.");
+    else setDrinkAccounts(old=>({...old,[type]:null}));
+    setDrinkAccountSaving(false);
+  }
+
+  async function deleteDrinkAccountOrder(type:"mohamed"|"external",order:any) {
+    if(!isOwner)return;
+    if(!window.confirm("حذف الطلب ده؟"))return;
+    const {error}=await supabase.from("drink_account_orders").delete().eq("id",order.id);
+    if(error)setDrinkAccountError("تعذر حذف الطلب.");
+    else setDrinkAccountOrders(old=>({...old,[type]:(old[type]||[]).filter(x=>x.id!==order.id)}));
+  }
 
   async function addFridgeItem() {
     if (!isAdmin) { setFridgeError("إضافة أصناف الجرد متاحة للأدمن فقط."); return; }
@@ -1096,7 +1192,7 @@ export default function App() {
   }
 
   if (profile) {
-    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},...(isOwner?[{name:"الموظفين",icon:Users}]:[])];
+    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},{name:"المشروبات",icon:ShoppingCart},...(isOwner?[{name:"الموظفين",icon:Users}]:[])];
     const CurrentIcon = sections.find(x=>x.name===activeSection)?.icon || LayoutDashboard;
     const roomRevenue = cashReportSessions.reduce((sum:number,row:any)=>sum+Number(row.total_charge||0),0);
     const salesAmount = (method:string) => cashReportSales.filter((row:any)=>row.payment_method===method)
@@ -1139,7 +1235,32 @@ export default function App() {
           </div>
           <div className="section-heading"><div><h2>الوصول السريع</h2><p>اختار القسم اللي عايز تشتغل عليه</p></div></div>
           <div className="quick-grid">{sections.slice(1).map(item=>{const Icon=item.icon;return <button className="quick-card" key={item.name} onClick={()=>setActiveSection(item.name)}><Icon size={23}/><b>{item.name}</b><small>فتح القسم ←</small></button>;})}</div>
-        </>:activeSection==="الأجهزة"?<div className="devices-section">
+        :activeSection==="المشروبات"?<div className="devices-section sales-section">
+          <div className="devices-intro"><div><h2>حسابات المشروبات المستقلة</h2><p>طلبات متراكمة بالترتيب، من غير تايم، والسعر والملاحظات حسب ما تكتب.</p></div><span>حسابات منفصلة عن الرومات</span></div>
+          {drinkAccountError&&<div className="device-error" role="alert">{drinkAccountError}</div>}
+          <div className="quick-grid drink-account-grid">
+            {([{type:"mohamed",title:"محمد الحلاق",subtitle:"حساب مفتوح بدون مدة زمنية"},{type:"external",title:"خارجي",subtitle:"طلبات المشروبات التي تخرج خارج المكان"}] as const).map(({type,title,subtitle})=>{
+              const account=drinkAccounts[type];
+              const orders=drinkAccountOrders[type]||[];
+              const total=orders.reduce((sum:number,o:any)=>sum+Number(o.unit_price)*Number(o.quantity),0);
+              return <section className="sales-entry-panel" key={type}>
+                <div className="sales-panel-title"><div><h3>{title}</h3><span>{subtitle}</span></div><strong>{account?"مفتوح":"غير مفتوح"}</strong></div>
+                <form className="sales-form-grid" onSubmit={e=>addDrinkAccountOrder(type,e)}>
+                  <label>اسم المشروب أو الطلب<input required value={drinkAccountName} onChange={e=>setDrinkAccountName(e.target.value)} placeholder="مثال: شاي / 2 شاي"/></label>
+                  <label>الكمية<input type="number" min="1" step="1" required value={drinkAccountQuantity} onChange={e=>setDrinkAccountQuantity(e.target.value)}/></label>
+                  <label>السعر الإجمالي للوحدة (جنيه)<input type="number" min="0" step="0.01" required value={drinkAccountPrice} onChange={e=>setDrinkAccountPrice(e.target.value)} placeholder="اكتب السعر"/></label>
+                  <label className="sales-notes-field">ملاحظة / اسم العميل / التايم<input value={drinkAccountNote} onChange={e=>setDrinkAccountNote(e.target.value)} placeholder="اختياري — مثال: المغسلة / تايم أحمد"/></label>
+                  <div className="sales-form-footer"><span>الإضافة تظهر في آخر القائمة حسب وقت تسجيلها.</span><button type="submit" disabled={drinkAccountSaving}>{drinkAccountSaving?"جاري الحفظ...":"إضافة الطلب"}</button></div>
+                </form>
+                <div className="sales-history-panel"><div className="sales-panel-title"><h3>الطلبات بالترتيب</h3><strong>{orders.length} طلب</strong></div>
+                  {orders.length===0?<p>لسه مفيش طلبات في الحساب.</p>:<div className="sales-table-wrap"><table className="sales-table"><thead><tr><th>الطلب</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الملاحظة</th>{isOwner&&<th>حذف</th>}</tr></thead><tbody>{orders.map((o:any)=><tr key={o.id}><td>{o.item_name}</td><td>{o.quantity}</td><td>{Number(o.unit_price).toFixed(2)} ج</td><td>{(Number(o.unit_price)*Number(o.quantity)).toFixed(2)} ج</td><td>{o.note||"—"}</td>{isOwner&&<td><button type="button" onClick={()=>deleteDrinkAccountOrder(type,o)}>حذف</button></td>}</tr>)}</tbody></table></div>}
+                  <div className="invoice-grand-total"><span>إجمالي الحساب الحالي</span><strong>{total.toFixed(2)} جنيه</strong></div>
+                  <button type="button" className="invoice-close-button" disabled={!account||drinkAccountSaving} onClick={()=>closeDrinkAccount(type)}>إغلاق الحساب وحفظه</button>
+                </div>
+              </section>;
+            })}
+          </div>
+        </div>:activeSection==="الأجهزة"?<div className="devices-section">
           <div className="devices-intro"><div><h2>إدارة الأجهزة</h2><p>7 أجهزة مسجلة — السعر الافتراضي 80 جنيه للساعة، ويمكنك تعديل سعر كل جهاز.</p></div><span>{devices.length} / 7 أجهزة</span></div>
           {deviceError && <div className="device-error" role="alert">{deviceError}</div>}
           {deviceLoading?<div className="devices-loading">جاري تحميل الأجهزة...</div>:<div className="devices-grid">{devices.map(device=><article className={`device-card ${activeSessions[device.id]?.paused_at?"device-card-paused":""}`} key={device.id}>
