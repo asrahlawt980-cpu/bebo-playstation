@@ -1259,7 +1259,8 @@ export default function App() {
     setDrinkAccountSaving(true);setDrinkAccountError("");
     try {
       const account=await ensureDrinkAccount(type);
-      const actorId = isDesktopNetworkOffline() ? await getDesktopActorUserId() : (await supabase.auth.getUser()).data.user?.id;
+      const actorId=await getDesktopActorUserId();
+      if(!actorId)throw new Error("جلسة الدخول غير متاحة.");
       const rows=drafts.flatMap(draft=>{
         const item=menuItems.find(x=>x.id===draft.itemId);
         return item?[{id:newLocalUUID(),account_id:account.id,menu_item_id:item.id,item_name:item.name_ar,quantity:draft.quantity,unit_price:Number(item.price),note:null,created_by:actorId,created_at:new Date().toISOString()}]:[];
@@ -1270,8 +1271,17 @@ export default function App() {
         await queueDesktopOfflineBatch(rows.map(row=>({table:"drink_account_orders",operation:"insert" as const,payload:row})));
       } else {
         const {data,error}=await supabase.from("drink_account_orders").insert(rows).select("*");
-        if(error)throw error;
-        savedRows = data || [];
+        if(error){
+          if(isDesktopConnectivityError(error)){
+            setDesktopCloudUnavailable(true);
+            await queueDesktopOfflineBatch(rows.map(row=>({table:"drink_account_orders",operation:"insert" as const,payload:row})));
+          }else throw error;
+        }else{
+          setDesktopCloudUnavailable(false);
+          savedRows=data||[];
+          try{await upsertLocalCacheRows("drink_account_orders",savedRows);}
+          catch(cacheError){console.warn("BeBo drink-account order cache failed",cacheError);}
+        }
       }
       setDrinkAccountOrders(old=>({...old,[type]:[...(old[type]||[]),...savedRows]}));
       setDrinkAccountDrafts(old=>({...old,[type]:[]}));
