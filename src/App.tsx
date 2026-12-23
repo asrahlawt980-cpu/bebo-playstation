@@ -1467,10 +1467,22 @@ export default function App() {
   }
 
   async function pauseDeviceSession(device:any) {
-    if (!ensureDeviceOnlineForWrite()) return;
+    if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     if(!session || session.paused_at) return;
     const pausedAt=new Date().toISOString();
+    if (isDesktopNetworkOffline()) {
+      try {
+        await queueDesktopOfflineChange("device_sessions","update",{id:session.id,paused_at:pausedAt});
+        await queueDesktopOfflineChange("devices","update",{id:device.id,session_end_at:null});
+        setActiveSessions(old=>({...old,[device.id]:{...session,paused_at:pausedAt}}));
+        setDevices(old=>old.map(d=>d.id===device.id?{...d,session_end_at:null}:d));
+        setDeviceError("");
+      } catch (offlineError) {
+        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر إيقاف التايم محليًا.");
+      }
+      return;
+    }
     setDeviceError("");
     const {data,error}=await supabase.from("device_sessions").update({paused_at:pausedAt}).eq("id",session.id).is("paused_at",null).select("*").single();
     if(error || !data){setDeviceError("تعذر إيقاف التايم مؤقتًا. راجع تحديث قاعدة البيانات.");return;}
@@ -1481,7 +1493,7 @@ export default function App() {
   }
 
   async function resumeDeviceSession(device:any) {
-    if (!ensureDeviceOnlineForWrite()) return;
+    if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     if(!session?.paused_at) return;
     const now=Date.now();
@@ -1489,6 +1501,20 @@ export default function App() {
     const plannedEnd=session.session_mode==="timed" && session.planned_duration_minutes
       ? new Date(new Date(session.started_at).getTime()+Number(session.planned_duration_minutes)*60000+pausedSeconds*1000).toISOString()
       : null;
+    if (isDesktopNetworkOffline()) {
+      try {
+        await queueDesktopOfflineChange("device_sessions","update",{
+          id:session.id,paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd
+        });
+        await queueDesktopOfflineChange("devices","update",{id:device.id,session_end_at:plannedEnd});
+        setActiveSessions(old=>({...old,[device.id]:{...session,paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd}}));
+        setDevices(old=>old.map(d=>d.id===device.id?{...d,session_end_at:plannedEnd}:d));
+        setDeviceError("");
+      } catch (offlineError) {
+        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر استكمال التايم محليًا.");
+      }
+      return;
+    }
     setDeviceError("");
     const {data,error}=await supabase.from("device_sessions").update({
       paused_at:null,paused_duration_seconds:pausedSeconds,planned_end_at:plannedEnd
@@ -1501,7 +1527,7 @@ export default function App() {
   }
 
   async function convertSessionToTimed(device:any, selectedMinutes?:number) {
-    if (!ensureDeviceOnlineForWrite()) return;
+    if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     const minutes=Number(selectedMinutes??sessionConvertMinutes[device.id]??60);
     if(!session || !Number.isInteger(minutes) || minutes<1 || minutes>1440){
@@ -1510,6 +1536,22 @@ export default function App() {
     const pausedNow=session.paused_at?Math.max(0,Math.floor((Date.now()-new Date(session.paused_at).getTime())/1000)):0;
     const totalPaused=Number(session.paused_duration_seconds||0)+pausedNow;
     const plannedEnd=new Date(new Date(session.started_at).getTime()+minutes*60000+totalPaused*1000).toISOString();
+    if (isDesktopNetworkOffline()) {
+      try {
+        await queueDesktopOfflineChange("device_sessions","update",{
+          id:session.id,session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd
+        });
+        await queueDesktopOfflineChange("devices","update",{
+          id:device.id,session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd
+        });
+        setActiveSessions(old=>({...old,[device.id]:{...session,session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd}}));
+        setDevices(old=>old.map(d=>d.id===device.id?{...d,session_mode:"timed",session_end_at:session.paused_at?null:plannedEnd}:d));
+        setDeviceError("");
+      } catch (offlineError) {
+        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر تحويل الجلسة محليًا.");
+      }
+      return;
+    }
     setDeviceError("");
     const {data,error}=await supabase.from("device_sessions").update({
       session_mode:"timed",planned_duration_minutes:minutes,planned_end_at:plannedEnd
@@ -1525,11 +1567,35 @@ export default function App() {
   }
 
   async function addDrink(deviceId:string) {
-    if (!ensureDeviceOnlineForWrite()) return;
+    if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[deviceId];
     const drafts=drinkDrafts[deviceId]||[];
     if(!session || drafts.length===0) { setDeviceError("اختار مشروب واحد على الأقل."); return; }
     setDrinkSaving(true);
+    if (isDesktopNetworkOffline()) {
+      try {
+        const actorId = await getDesktopActorUserId();
+        if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
+        const rows = drafts.flatMap(draft=>{
+          const item=menuItems.find(x=>x.id===draft.itemId);
+          return item?[{
+            id:newLocalUUID(),session_id:session.id,menu_item_id:item.id,item_name_ar:item.name_ar,
+            unit_price:item.price,quantity:draft.quantity,created_by:actorId,created_at:new Date().toISOString()
+          }]:[];
+        });
+        if(rows.length!==drafts.length) throw new Error("فيه صنف لم يعد متاحًا في المنيو.");
+        for (const row of rows) await queueDesktopOfflineChange("session_orders","insert",row);
+        setSessionOrders(old=>({...old,[session.id]:[...(old[session.id]||[]),...rows]}));
+        setDrinkDrafts(old=>({...old,[deviceId]:[]}));
+        setDrinkReviewOpen(false);
+        setDrinkModalDeviceId(null);
+        setDeviceError("");
+      } catch (offlineError) {
+        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر إضافة الطلب محليًا.");
+      }
+      setDrinkSaving(false);
+      return;
+    }
     const {data:userData}=await supabase.auth.getUser();
     const rows=drafts.flatMap(draft=>{
       const item=menuItems.find(x=>x.id===draft.itemId);
@@ -1642,7 +1708,7 @@ export default function App() {
   }
 
   async function finishDeviceSession(device:any) {
-    if (!ensureDeviceOnlineForWrite()) return;
+    if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const session=activeSessions[device.id];
     if(!session){setDeviceError("سجل الجلسة غير موجود. حدّث الصفحة وحاول مرة أخرى.");return;}
     if(pendingInvoice?.sessionId===session.id) return;
@@ -1658,7 +1724,7 @@ export default function App() {
   }
 
   async function confirmCloseSession() {
-    if (!ensureDeviceOnlineForWrite()) return;
+    if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     if(!pendingInvoice) return;
     const discount=Number(invoiceDiscount);
     if(!Number.isFinite(discount)||discount<0||discount>pendingInvoice.totalCharge) {
@@ -1666,6 +1732,35 @@ export default function App() {
     }
     setInvoiceSaving(true); setDeviceError("");
     const netTotal=Math.round((pendingInvoice.totalCharge-discount)*100)/100;
+    if (isDesktopNetworkOffline()) {
+      try {
+        const actorId = await getDesktopActorUserId();
+        if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
+        const closedSession = {
+          id:pendingInvoice.sessionId,ended_at:pendingInvoice.endedAt,
+          play_charge:pendingInvoice.playCharge,drinks_charge:pendingInvoice.drinksCharge,
+          total_charge:netTotal,discount_amount:discount,
+          discount_reason:invoiceDiscountReason.trim()||null,
+          __bebo_sync_action:"close_device_session"
+        };
+        const availableDevice = {
+          id:pendingInvoice.deviceId,status:"available",
+          session_started_at:null,session_mode:null,session_end_at:null
+        };
+        await queueDesktopOfflineChange("device_sessions","update",closedSession,[{
+          table:"devices",operation:"update",payload:availableDevice
+        }]);
+        setDevices(old=>old.map(d=>d.id===pendingInvoice.deviceId?{...d,...availableDevice}:d));
+        setActiveSessions(old=>{const next={...old};delete next[pendingInvoice.deviceId];return next;});
+        setClosedInvoice({...pendingInvoice,discountAmount:discount,discountReason:invoiceDiscountReason.trim(),totalCharge:netTotal});
+        setPendingInvoice(null);
+        setDeviceError("");
+      } catch (offlineError) {
+        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر حفظ الفاتورة محليًا.");
+      }
+      setInvoiceSaving(false);
+      return;
+    }
     const {error:closeError}=await supabase.from("device_sessions").update({
       ended_at:pendingInvoice.endedAt, play_charge:pendingInvoice.playCharge,
       drinks_charge:pendingInvoice.drinksCharge, total_charge:netTotal,
