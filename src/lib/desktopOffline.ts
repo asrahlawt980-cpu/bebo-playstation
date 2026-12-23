@@ -30,7 +30,9 @@ const OFFLINE_TABLES = new Set([
   "fridge_stocktake_items",
   "fridge_stock_movements",
   "drink_accounts",
+  "drink_accounts_archive",
   "drink_account_orders",
+  "drink_account_orders_archive",
 ]);
 
 let databasePromise: Promise<LocalDb> | null = null;
