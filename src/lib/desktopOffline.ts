@@ -482,60 +482,54 @@ export async function saveLocalTableSnapshot(table: string, rows: Array<Record<s
 }
 
 export async function upsertLocalCacheRows(
-  table: string,
-  rows: Array<Record<string,unknown>>
-): Promise<void> {
-  if (!LOCAL_CACHE_TABLES.has(table)) throw new Error("table_not_allowed_for_local_cache");
-  const db=await getDatabase();
+  table:string,
+  rows:Array<Record<string,unknown>>
+):Promise<void>{
+  if(!LOCAL_CACHE_TABLES.has(table))throw new Error("table_not_allowed_for_local_cache");
+  if(!rows.length)return;
   await initializeDesktopOfflineStore();
   const cachedAt=new Date().toISOString();
-  await db.execute("BEGIN IMMEDIATE");
-  try {
-    for (const row of rows) {
-      const recordId=typeof row.id==="string"?row.id:null;
-      if (!recordId) throw new Error("local_cache_record_id_required");
-      await db.execute(
-        "INSERT OR REPLACE INTO local_cached_records (table_name,record_id,payload_json,cached_at) VALUES ($1,$2,$3,$4)",
-        [table,recordId,JSON.stringify(row),cachedAt]
-      );
-    }
-    await db.execute("COMMIT");
-  } catch(error) {
-    try { await db.execute("ROLLBACK"); } catch { /* Preserve the original error. */ }
-    throw error;
-  }
+  const statements:LocalSqlStatement[]=rows.map(row=>{
+    const recordId=typeof row.id==="string"?row.id:null;
+    if(!recordId)throw new Error("local_cache_record_id_required");
+    return {
+      query:"INSERT OR REPLACE INTO local_cached_records (table_name,record_id,payload_json,cached_at) VALUES ($1,$2,$3,$4)",
+      values:[table,recordId,JSON.stringify(row),cachedAt]
+    };
+  });
+  await executeLocalTransaction(statements);
 }
 
-export async function applyLocalChangeToSnapshot(input: {
-  table: string;
-  operation: QueueOperation;
-  payload: Record<string, unknown>;
-}): Promise<void> {
-  if (!LOCAL_CACHE_TABLES.has(input.table)) throw new Error("table_not_allowed_for_local_cache");
-  const recordId = typeof input.payload.id === "string" ? input.payload.id : null;
-  if (!recordId) throw new Error("local_change_record_id_required");
-  const db = await getDatabase();
+export async function applyLocalChangeToSnapshot(input:{
+  table:string;
+  operation:QueueOperation;
+  payload:Record<string,unknown>;
+}):Promise<void>{
+  if(!LOCAL_CACHE_TABLES.has(input.table))throw new Error("table_not_allowed_for_local_cache");
+  const recordId=typeof input.payload.id==="string"?input.payload.id:null;
+  if(!recordId)throw new Error("local_change_record_id_required");
   await initializeDesktopOfflineStore();
-  if (input.operation === "delete") {
-    await db.execute(
-      "DELETE FROM local_cached_records WHERE table_name = $1 AND record_id = $2",
-      [input.table, recordId]
-    );
+  if(input.operation==="delete"){
+    await executeLocalTransaction([{
+      query:"DELETE FROM local_cached_records WHERE table_name=$1 AND record_id=$2",
+      values:[input.table,recordId]
+    }]);
     return;
   }
-  let payload = input.payload;
-  if (input.operation === "update") {
-    const rows = await db.select<Array<{ payload_json: string }>>(
-      "SELECT payload_json FROM local_cached_records WHERE table_name = $1 AND record_id = $2",
-      [input.table, recordId]
+  let payload=input.payload;
+  if(input.operation==="update"){
+    const db=await getDatabase();
+    const rows=await db.select<Array<{payload_json:string}>>(
+      "SELECT payload_json FROM local_cached_records WHERE table_name=$1 AND record_id=$2",
+      [input.table,recordId]
     );
-    if (!rows[0]) throw new Error("local_cached_record_not_found");
-    payload = { ...JSON.parse(rows[0].payload_json), ...input.payload };
+    if(!rows[0])throw new Error("local_cached_record_not_found");
+    payload={...JSON.parse(rows[0].payload_json),...input.payload};
   }
-  await db.execute(
-    "INSERT OR REPLACE INTO local_cached_records (table_name, record_id, payload_json, cached_at) VALUES ($1,$2,$3,$4)",
-    [input.table, recordId, JSON.stringify(payload), new Date().toISOString()]
-  );
+  await executeLocalTransaction([{
+    query:"INSERT OR REPLACE INTO local_cached_records (table_name,record_id,payload_json,cached_at) VALUES ($1,$2,$3,$4)",
+    values:[input.table,recordId,JSON.stringify(payload),new Date().toISOString()]
+  }]);
 }
 
 export async function readLocalTableSnapshot<T extends Record<string, unknown> = Record<string, unknown>>(table: string): Promise<T[]> {
