@@ -360,6 +360,7 @@ export default function App() {
           await supabase.auth.signOut();
           localStorage.removeItem("bebo_profile");
           localStorage.removeItem("bebo_profile_checked_at");
+          localStorage.removeItem("bebo_actor_user_id");
           if (alive) {
             setProfile(null);
             setError(data ? "الحساب موقوف. تواصل مع الإدارة لتفعيله." : "الحساب غير موجود. سجّل الدخول مرة أخرى.");
@@ -373,7 +374,9 @@ export default function App() {
           localStorage.setItem("bebo_profile_checked_at", String(Date.now()));
           localStorage.setItem("bebo_actor_user_id", session.user.id);
         }
-      } catch {
+      } catch (restoreError: any) {
+        const cloudUnavailable = isDesktopConnectivityError(restoreError);
+        if (cloudUnavailable) setDesktopCloudUnavailable(true);
         const cachedProfile = (() => {
           try { return JSON.parse(localStorage.getItem("bebo_profile") || "null"); }
           catch { return null; }
@@ -384,7 +387,7 @@ export default function App() {
         const sessionIdentityMatches = !restoredSession?.user?.id ||
           !cachedActorId || restoredSession.user.id === cachedActorId;
         const canUseOfflineProfile = isTauriDesktop() &&
-          typeof navigator !== "undefined" && navigator.onLine === false &&
+          ((typeof navigator !== "undefined" && navigator.onLine === false) || cloudUnavailable) &&
           Boolean(cachedActorId) && recentlyVerified && sessionIdentityMatches &&
           cachedProfile && typeof cachedProfile.full_name === "string" &&
           ["owner","admin","employee"].includes(cachedProfile.role);
@@ -543,6 +546,7 @@ export default function App() {
       .then(async ({data,error}) => {
         if (!alive) return;
         if (error) {
+          if (isDesktopConnectivityError(error)) setDesktopCloudUnavailable(true);
           setDeviceOfflineReadOnly(true);
           if (isTauriDesktop()) {
             try {
@@ -586,6 +590,7 @@ export default function App() {
             setDeviceError("تعذر تحميل الأجهزة: " + error.message + (error.code ? " (كود: " + error.code + ")" : ""));
           }
         } else {
+          setDesktopCloudUnavailable(false);
           const rows = [...(data || [])].sort((a:any,b:any) => {
             const aName = String(a.name || "").trim().toUpperCase();
             const bName = String(b.name || "").trim().toUpperCase();
@@ -778,18 +783,21 @@ export default function App() {
       if (isTauriDesktop()) {
         try {
           if (salesErrorResult) {
+            if (isDesktopConnectivityError(salesErrorResult)) setDesktopCloudUnavailable(true);
             visibleSales = await readLocalTableSnapshot<any>("sales");
           } else {
             await saveLocalTableSnapshot("sales",salesRows);
             visibleSales = await readLocalTableSnapshot<any>("sales");
           }
           if (productsResult.error) {
+            if (isDesktopConnectivityError(productsResult.error)) setDesktopCloudUnavailable(true);
             visibleProducts = await readLocalTableSnapshot<any>("products");
           } else {
             await saveLocalTableSnapshot("products",productsResult.data || []);
             visibleProducts = await readLocalTableSnapshot<any>("products");
           }
           if (salesErrorResult || productsResult.error) {
+            if (isDesktopConnectivityError(salesErrorResult || productsResult.error)) setDesktopCloudUnavailable(true);
             setSalesError("الاتصال بالسحابة غير متاح. تم عرض آخر بيانات محفوظة محليًا.");
           }
         } catch {
@@ -844,6 +852,7 @@ export default function App() {
       if (!alive) return;
       if (loadError) {
         if (isTauriDesktop()) {
+          if (isDesktopConnectivityError(loadError)) setDesktopCloudUnavailable(true);
           try {
             const cachedExpenses = await readLocalTableSnapshot<any>("expenses");
             if (!alive) return;
@@ -864,6 +873,7 @@ export default function App() {
           setExpenses([]);
         }
       } else {
+        setDesktopCloudUnavailable(false);
         let visibleExpenses=loadData || [];
         if (isTauriDesktop()) {
           try {
