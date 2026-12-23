@@ -2571,7 +2571,8 @@ export default function App() {
     const drafts=drinkDrafts[deviceId]||[];
     if(!session || drafts.length===0) { setDeviceError("اختار مشروب واحد على الأقل."); return; }
     setDrinkSaving(true);
-    if (isDesktopNetworkOffline()) {
+    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",session.id);
+    if (isDesktopNetworkOffline() || sessionHasPendingCreate) {
       try {
         const actorId = await getDesktopActorUserId();
         if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
@@ -2932,6 +2933,7 @@ export default function App() {
     const archivedOrders=(pendingInvoice.orders||[]).map((order:any)=>({
       table:"session_orders_archive" as const,operation:"insert" as const,payload:order
     }));
+    const sessionHasPendingCreate=await hasPendingLocalChange("device_sessions",pendingInvoice.sessionId);
     const applyLocal=async()=>{
       await queueDesktopOfflineChange("device_sessions","update",closedSession,[
         {table:"devices",operation:"update",payload:availableDevice},
@@ -2944,7 +2946,7 @@ export default function App() {
       setPendingInvoice(null);
     };
 
-    if(isDesktopNetworkOffline()){
+    if(isDesktopNetworkOffline()||sessionHasPendingCreate){
       try{await applyLocal();setDeviceError("");}
       catch(error){setDeviceError(error instanceof Error?error.message:"تعذر حفظ الفاتورة محليًا.");}
       setInvoiceSaving(false);
