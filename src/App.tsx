@@ -2223,63 +2223,91 @@ export default function App() {
     if(!Number.isFinite(discount)||discount<0||discount>pendingInvoice.totalCharge) {
       setDeviceError("الخصم لازم يكون من صفر وحتى إجمالي الفاتورة."); return;
     }
+
     setInvoiceSaving(true); setDeviceError("");
     const netTotal=Math.round((pendingInvoice.totalCharge-discount)*100)/100;
-    if (isDesktopNetworkOffline()) {
-      try {
-        const actorId = await getDesktopActorUserId();
-        if (!actorId) throw new Error("جلسة الدخول غير متاحة.");
-        const closedSession = {
-          id:pendingInvoice.sessionId,session_id:pendingInvoice.sessionId,device_id:pendingInvoice.deviceId,
-          ended_at:pendingInvoice.endedAt,
-          play_charge:pendingInvoice.playCharge,drinks_charge:pendingInvoice.drinksCharge,
-          total_charge:netTotal,discount_amount:discount,
-          discount_reason:invoiceDiscountReason.trim()||null,
-          __bebo_sync_action:"close_device_session"
-        };
-        const availableDevice = {
-          id:pendingInvoice.deviceId,status:"available",
-          session_started_at:null,session_mode:null,session_end_at:null
-        };
-        const archivedOrders=(pendingInvoice.orders||[]).map((order:any)=>({
-          table:"session_orders_archive" as const,operation:"insert" as const,payload:order
-        }));
-        await queueDesktopOfflineChange("device_sessions","update",closedSession,[
-          {table:"devices",operation:"update",payload:availableDevice},
-          {table:"device_sessions_archive",operation:"insert",payload:closedSession},
-          ...archivedOrders
-        ]);
-        setDevices(old=>old.map(d=>d.id===pendingInvoice.deviceId?{...d,...availableDevice}:d));
-        setActiveSessions(old=>{const next={...old};delete next[pendingInvoice.deviceId];return next;});
-        setClosedInvoice({...pendingInvoice,discountAmount:discount,discountReason:invoiceDiscountReason.trim(),totalCharge:netTotal});
-        setPendingInvoice(null);
-        setDeviceError("");
-      } catch (offlineError) {
-        setDeviceError(offlineError instanceof Error ? offlineError.message : "تعذر حفظ الفاتورة محليًا.");
+    const actorId=await getDesktopActorUserId();
+    if(!actorId){
+      setDeviceError("جلسة الدخول غير متاحة.");
+      setInvoiceSaving(false);
+      return;
+    }
+    const operationId=newLocalUUID();
+    const closedSession={
+      id:pendingInvoice.sessionId,session_id:pendingInvoice.sessionId,device_id:pendingInvoice.deviceId,
+      ended_at:pendingInvoice.endedAt,
+      play_charge:pendingInvoice.playCharge,drinks_charge:pendingInvoice.drinksCharge,
+      total_charge:netTotal,discount_amount:discount,
+      discount_reason:invoiceDiscountReason.trim()||null,
+      __bebo_sync_action:"close_device_session"
+    };
+    const availableDevice={
+      id:pendingInvoice.deviceId,status:"available",
+      session_started_at:null,session_mode:null,session_end_at:null
+    };
+    const archivedOrders=(pendingInvoice.orders||[]).map((order:any)=>({
+      table:"session_orders_archive" as const,operation:"insert" as const,payload:order
+    }));
+    const applyLocal=async()=>{
+      await queueDesktopOfflineChange("device_sessions","update",closedSession,[
+        {table:"devices",operation:"update",payload:availableDevice},
+        {table:"device_sessions_archive",operation:"insert",payload:closedSession},
+        ...archivedOrders
+      ],operationId);
+      setDevices(old=>old.map(d=>d.id===pendingInvoice.deviceId?{...d,...availableDevice}:d));
+      setActiveSessions(old=>{const next={...old};delete next[pendingInvoice.deviceId];return next;});
+      setClosedInvoice({...pendingInvoice,discountAmount:discount,discountReason:invoiceDiscountReason.trim(),totalCharge:netTotal});
+      setPendingInvoice(null);
+    };
+
+    if(isDesktopNetworkOffline()){
+      try{await applyLocal();setDeviceError("");}
+      catch(error){setDeviceError(error instanceof Error?error.message:"تعذر حفظ الفاتورة محليًا.");}
+      setInvoiceSaving(false);
+      return;
+    }
+
+    const {data,error}=await supabase.rpc("close_device_session_offline",{
+      p_operation_id:operationId,
+      p_session_id:pendingInvoice.sessionId,
+      p_device_id:pendingInvoice.deviceId,
+      p_ended_at:pendingInvoice.endedAt,
+      p_play_charge:pendingInvoice.playCharge,
+      p_drinks_charge:pendingInvoice.drinksCharge,
+      p_discount_amount:discount,
+      p_discount_reason:invoiceDiscountReason.trim()||null
+    });
+    if(error){
+      if(isDesktopConnectivityError(error)){
+        setDesktopCloudUnavailable(true);
+        try{await applyLocal();setDeviceError("");}
+        catch(queueError){setDeviceError(queueError instanceof Error?queueError.message:"الاتصال انقطع وتعذر حفظ الفاتورة محليًا.");}
+      }else{
+        setDeviceError("تعذر حفظ الفاتورة: "+(error.message||"راجع الاتصال والصلاحيات."));
       }
       setInvoiceSaving(false);
       return;
     }
-    const {error:closeError}=await supabase.from("device_sessions").update({
-      ended_at:pendingInvoice.endedAt, play_charge:pendingInvoice.playCharge,
-      drinks_charge:pendingInvoice.drinksCharge, total_charge:netTotal,
-      discount_amount:discount, discount_reason:invoiceDiscountReason.trim()||null
-    }).eq("id",pendingInvoice.sessionId).is("ended_at",null);
-    if(closeError) {
-      setDeviceError("تعذر حفظ الفاتورة. تأكد من تنفيذ تحديث قاعدة البيانات الخاص بالخصم.");
-      setInvoiceSaving(false); return;
+    if(!data?.session||!data?.device){
+      setDeviceError("استجابة إغلاق الفاتورة غير مكتملة. راجع حالة الجهاز قبل أي محاولة أخرى.");
+      setInvoiceSaving(false);
+      return;
     }
-    const {data,error}=await supabase.from("devices").update({
-      status:"available",session_started_at:null,session_mode:null,session_end_at:null
-    }).eq("id",pendingInvoice.deviceId).select("id,name,hourly_rate,status,session_started_at,session_mode,session_end_at").single();
-    if(error) {
-      setDeviceError("تم حفظ الفاتورة لكن تعذر تحديث حالة الجهاز. راجع حالة الجهاز قبل بدء جلسة جديدة.");
-      setInvoiceSaving(false); return;
-    }
-    setDevices(old=>old.map(d=>d.id===pendingInvoice.deviceId?data:d));
+
+    setDesktopCloudUnavailable(false);
+    setDevices(old=>old.map(d=>d.id===pendingInvoice.deviceId?data.device:d));
     setActiveSessions(old=>{const next={...old};delete next[pendingInvoice.deviceId];return next;});
     setClosedInvoice({...pendingInvoice,discountAmount:discount,discountReason:invoiceDiscountReason.trim(),totalCharge:netTotal});
-    setPendingInvoice(null); setInvoiceSaving(false);
+    setPendingInvoice(null);
+    try{
+      await Promise.all([
+        upsertLocalCacheRows("devices",[data.device]),
+        upsertLocalCacheRows("device_sessions",[data.session]),
+        upsertLocalCacheRows("device_sessions_archive",[data.session]),
+        upsertLocalCacheRows("session_orders_archive",pendingInvoice.orders||[])
+      ]);
+    }catch(cacheError){console.warn("BeBo closed session cache failed",cacheError);}
+    setInvoiceSaving(false);
   }
 
   function formatElapsed(start:string, at=clockNow) {
