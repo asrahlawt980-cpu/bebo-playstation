@@ -569,6 +569,7 @@ export default function App() {
   }
 
   async function saveFridgeStocktake() {
+    if (!isOwner) { setFridgeError("إنشاء وتعديل الجرد الفعلي متاح للمالك فقط."); return; }
     if (!fridgeItems.length) { setFridgeError("أضف أصناف التلاجة الأول."); return; }
     const missing = fridgeItems.find(item=>fridgeActualCounts[item.id]===undefined || fridgeActualCounts[item.id].trim()==="");
     if (missing) { setFridgeError("اكتب العدد الفعلي لكل الأصناف قبل حفظ الجرد."); return; }
@@ -1076,8 +1077,8 @@ export default function App() {
           </section>
           {fridgeItems.length>0 && <section className="fridge-panel">
             <div className="sales-panel-title"><h3>الجرد الفعلي آخر الشهر</h3><span>اكتب العدد اللي موجود قدامك في التلاجة</span></div>
-            <div className="fridge-count-grid">{fridgeItems.map((item:any)=><label key={item.id}>{item.name}<input type="number" min="0" step="1" value={fridgeActualCounts[item.id]??""} onChange={e=>setFridgeActualCounts(old=>({...old,[item.id]:e.target.value}))} placeholder="العدد الفعلي"/></label>)}</div>
-            <button className="fridge-save-count" type="button" disabled={fridgeSaving} onClick={saveFridgeStocktake}>{fridgeSaving?"جاري الحفظ...":"حفظ الجرد الفعلي للشهر"}</button>
+            {isOwner ? <><div className="fridge-count-grid">{fridgeItems.map((item:any)=><label key={item.id}>{item.name}<input type="number" min="0" step="1" value={fridgeActualCounts[item.id]??""} onChange={e=>setFridgeActualCounts(old=>({...old,[item.id]:e.target.value}))} placeholder="العدد الفعلي"/></label>)}</div>
+            <button className="fridge-save-count" type="button" disabled={fridgeSaving} onClick={saveFridgeStocktake}>{fridgeSaving?"جاري الحفظ...":"حفظ الجرد الفعلي للشهر"}</button></> : <p>عرض الجرد الفعلي متاح للموظفين، أما إدخال الأعداد وحفظها فللمالك فقط.</p>}
           </section>}
         </div>:activeSection==="المبيعات"?<div className="devices-section sales-section">
           <div className="devices-intro"><div><h2>تسجيل ومتابعة المبيعات</h2><p>سجل بيع صنف من المنتجات أو أضف عملية بيع بمبلغ يدوي.</p></div><span>{sales.length} عملية ظاهرة</span></div>
