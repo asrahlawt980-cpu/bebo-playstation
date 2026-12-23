@@ -462,6 +462,22 @@ export async function saveLocalTableSnapshot(table: string, rows: Array<Record<s
         )
       : [];
 
+    // Sales trigger stock deductions remotely. Mirror those pending
+    // deductions in the local product snapshot until their sales rows sync.
+    if (table === "products") {
+      const pendingSales = await db.select<Array<{payload_json:string}>>(
+        "SELECT payload_json FROM local_sync_queue WHERE table_name='sales' AND operation='insert' AND status IN ('pending','syncing','failed') ORDER BY created_at,rowid"
+      );
+      for (const queuedSale of pendingSales) {
+        const sale = JSON.parse(queuedSale.payload_json) as Record<string,unknown>;
+        const productId = typeof sale.product_id === "string" ? sale.product_id : null;
+        if (!productId) continue;
+        const product = records.get(productId) || prior.get(productId);
+        if (!product || typeof product.stock !== "number") continue;
+        records.set(productId,{...product,stock:Math.max(0,product.stock-Number(sale.quantity||0))});
+      }
+    }
+
     // Re-apply queued local intent over the latest server snapshot. This keeps
     // unsynchronized writes visible if the app reloads or the user opens the
     // related page before the sync worker finishes.
@@ -489,6 +505,31 @@ export async function saveLocalTableSnapshot(table: string, rows: Array<Record<s
     await db.execute("COMMIT");
   } catch (error) {
     try { await db.execute("ROLLBACK"); } catch { /* Preserve the original write error. */ }
+    throw error;
+  }
+}
+
+export async function upsertLocalCacheRows(
+  table: string,
+  rows: Array<Record<string,unknown>>
+): Promise<void> {
+  if (!LOCAL_CACHE_TABLES.has(table)) throw new Error("table_not_allowed_for_local_cache");
+  const db=await getDatabase();
+  await initializeDesktopOfflineStore();
+  const cachedAt=new Date().toISOString();
+  await db.execute("BEGIN IMMEDIATE");
+  try {
+    for (const row of rows) {
+      const recordId=typeof row.id==="string"?row.id:null;
+      if (!recordId) throw new Error("local_cache_record_id_required");
+      await db.execute(
+        "INSERT OR REPLACE INTO local_cached_records (table_name,record_id,payload_json,cached_at) VALUES ($1,$2,$3,$4)",
+        [table,recordId,JSON.stringify(row),cachedAt]
+      );
+    }
+    await db.execute("COMMIT");
+  } catch(error) {
+    try { await db.execute("ROLLBACK"); } catch { /* Preserve the original error. */ }
     throw error;
   }
 }
