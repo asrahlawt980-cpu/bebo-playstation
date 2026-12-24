@@ -177,6 +177,70 @@ export async function initializeDesktopOfflineStore(): Promise<void> {
   await initializationPromise;
 }
 
+
+/**
+ * One-time 1.0.1 cleanup for pre-release transactional snapshots.
+ * It never deletes queued work. If any operation is pending, it waits until
+ * synchronization finishes before removing old cached transaction history.
+ * Master data (devices, menu, products and fridge item definitions) is kept.
+ */
+export async function clearLegacyTrialSnapshotsForRelease(): Promise<boolean> {
+  const db = await getDatabase();
+  await initializeDesktopOfflineStore();
+  const marker = "release_1_0_1_trial_cache_cleanup";
+  const completed = await db.select<Array<{ value: string }>>(
+    "SELECT value FROM local_meta WHERE key = $1",
+    [marker]
+  );
+  if (completed[0]?.value === "done") return false;
+
+  const operationalTables = [
+    "sales",
+    "expenses",
+    "device_sessions",
+    "session_orders",
+    "drink_accounts",
+    "drink_account_orders",
+    "fridge_stocktakes",
+    "fridge_stocktake_items",
+    "fridge_stock_movements",
+    "device_sessions_archive",
+    "session_orders_archive",
+    "drink_accounts_archive",
+    "drink_account_orders_archive"
+  ];
+  const placeholders = operationalTables.map((_, index) => "$" + (index + 1)).join(",");
+  const now = new Date().toISOString();
+  await executeLocalTransaction([
+    {
+      query: `DELETE FROM local_cached_records
+        WHERE table_name IN (${placeholders})
+          AND NOT EXISTS (
+            SELECT 1 FROM local_sync_queue
+            WHERE status IN ('pending','syncing','failed')
+          )`,
+      values: operationalTables
+    },
+    {
+      query: `INSERT INTO local_meta (key,value,updated_at)
+        SELECT $1,$2,$3
+        WHERE NOT EXISTS (
+          SELECT 1 FROM local_sync_queue
+          WHERE status IN ('pending','syncing','failed')
+        )
+        ON CONFLICT(key) DO UPDATE SET
+          value = excluded.value,
+          updated_at = excluded.updated_at`,
+      values: [marker, "done", now]
+    }
+  ]);
+  const result = await db.select<Array<{ value: string }>>(
+    "SELECT value FROM local_meta WHERE key = $1",
+    [marker]
+  );
+  return result[0]?.value === "done";
+}
+
 export function newLocalUUID(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, character => {
