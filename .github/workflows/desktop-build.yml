@@ -10,6 +10,7 @@ on:
       - "package.json"
       - "vite.config.ts"
       - "index.html"
+      - "supabase/migrations/**"
       - ".github/workflows/desktop-build.yml"
   workflow_dispatch:
 
