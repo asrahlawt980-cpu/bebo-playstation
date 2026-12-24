@@ -17,7 +17,7 @@ on:
 # Keep only the newest desktop build for this branch active. Older runs
 # build stale installers and needlessly contend for the Windows runner.
 concurrency:
-  group: bebo-desktop-windows-${{ github.ref }}
+  group: bebo-desktop-windows-clean-1-0-1-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
