@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges, upsertLocalCacheRows, applyLocalChangeToSnapshot, hasPendingLocalChange } from "./lib/desktopOffline";
+import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges, upsertLocalCacheRows, applyLocalChangeToSnapshot, hasPendingLocalChange, clearLegacyTrialSnapshotsForRelease } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -353,6 +353,10 @@ export default function App() {
           return;
         }
         const summary = await syncPendingLocalChanges(supabase as any, actorId, 25);
+        if (summary.pending === 0) {
+          try { await clearLegacyTrialSnapshotsForRelease(); }
+          catch (cleanupError) { console.warn("BeBo release cache cleanup deferred", cleanupError); }
+        }
         if (alive) {
           setDesktopSyncPending(summary.pending);
           setDesktopSyncError(summary.lastError || "");
