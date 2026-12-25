@@ -1085,3 +1085,58 @@ html[data-bebo-theme="midnight"] .theme-toggle-button:hover{border-color:#54dce7
 .login-success-content p{margin:0;color:#9ccfba;font-size:12px}
 @media(max-width:480px){.login-page.login-page-midnight .login-card{padding:32px 23px 25px}.login-success-content h2{font-size:19px}}
 @media(prefers-reduced-motion:reduce){.login-intro-overlay,.login-intro-overlay *,.login-success-overlay,.login-success-overlay *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+
+/* Cashier shift panel */
+.cashier-shift-panel{margin:24px 0 26px;padding:21px 23px;border:1px solid #25415d;border-radius:16px;background:linear-gradient(120deg,#101e2d,#0c1724 72%);box-shadow:0 12px 30px #0002}
+.cashier-shift-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:17px}
+.cashier-shift-kicker{display:block;color:#63b8ff;font-size:10px;font-weight:800;letter-spacing:.5px}
+.cashier-shift-header h2{margin:5px 0 4px;font-size:19px;color:#eaf4ff}
+.cashier-shift-header p{margin:0;color:#8fa5bd;font-size:11px;line-height:1.7}
+.cashier-shift-status{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:8px 12px;border-radius:30px;font-size:11px;font-weight:800}
+.cashier-shift-status.is-open{color:#8bf0ba;background:#163b30;border:1px solid #28634c}
+.cashier-shift-status.is-closed{color:#b4c3d4;background:#1a2939;border:1px solid #30445a}
+.cashier-shift-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.cashier-shift-detail{display:grid;grid-template-columns:20px 1fr;align-items:center;column-gap:8px;padding:12px;border:1px solid #263c52;border-radius:11px;background:#101d2a}
+.cashier-shift-detail svg{grid-row:span 2;color:#62baff}
+.cashier-shift-detail span{color:#90a5bc;font-size:10px}
+.cashier-shift-detail strong{margin-top:3px;color:#eaf4ff;font-size:12px;overflow-wrap:anywhere}
+.cashier-shift-open-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,230px) auto;align-items:end;gap:14px;padding:15px;border:1px solid #263c52;border-radius:12px;background:#0d1926}
+.cashier-shift-no-session{display:grid;gap:5px;align-self:center}
+.cashier-shift-no-session strong{color:#e4f1ff;font-size:13px}
+.cashier-shift-no-session span{color:#8da2b9;font-size:11px;line-height:1.7}
+.cashier-shift-open-form label,.cashier-shift-close-form label{display:grid;gap:7px;color:#b4c5d8;font-size:11px;font-weight:700}
+.cashier-shift-open-form input,.cashier-shift-close-form input{width:100%;height:40px;padding:0 11px;border:1px solid #30465f;border-radius:9px;background:#080f19;color:#eff7ff;outline:none}
+.cashier-shift-open-form input:focus,.cashier-shift-close-form input:focus{border-color:#469fe7;box-shadow:0 0 0 3px #469fe722}
+.cashier-shift-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:41px;padding:0 15px;border:1px solid transparent;border-radius:9px;font-size:11px;font-weight:800;cursor:pointer;transition:.18s}
+.cashier-shift-button:disabled{opacity:.45;cursor:not-allowed}
+.cashier-shift-button.is-primary{background:#1687d4;color:white}
+.cashier-shift-button.is-primary:hover:not(:disabled){background:#279ce9}
+.cashier-shift-button.is-danger{background:#402329;border-color:#75404b;color:#ffc4c9}
+.cashier-shift-button.is-danger:hover:not(:disabled){background:#5a2934}
+.cashier-shift-button.is-secondary{background:#1c2b3b;border-color:#35495f;color:#cad8e8}
+.cashier-shift-actions{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+.cashier-shift-close-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:15px;border:1px solid #4c3e35;border-radius:12px;background:#1a1a1b}
+.cashier-shift-close-form .cashier-shift-actions{grid-column:1/-1;margin-top:0}
+.cashier-shift-message{display:flex;align-items:center;gap:8px;margin:10px 0;padding:10px 12px;border-radius:9px;font-size:11px;line-height:1.7}
+.cashier-shift-message.is-error{color:#ffc1c6;border:1px solid #713c45;background:#351e25}
+.cashier-shift-message.is-success{color:#9cefc3;border:1px solid #28654b;background:#17352b}
+.cashier-shift-message.is-warning{color:#f6d79e;border:1px solid #6e552d;background:#322a1d}
+.cashier-shift-inline-note{color:#a9b8c9;font-size:10px;line-height:1.7}
+.cashier-shift-loading{padding:20px;text-align:center;color:#8da2b9;font-size:12px}
+.cashier-shift-result{margin-top:17px;padding:14px;border:1px solid #2a654e;border-radius:12px;background:#10251e}
+.cashier-shift-result-title{display:flex;align-items:center;gap:8px;margin-bottom:12px;color:#9df0c4;font-size:12px;font-weight:800}
+.cashier-shift-result-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.cashier-shift-result-grid>div{display:grid;gap:5px;padding:10px;border:1px solid #2c5142;border-radius:9px;background:#132c22}
+.cashier-shift-result-grid span{color:#a9c6b7;font-size:10px}
+.cashier-shift-result-grid strong{color:#f0fff7;font-size:14px;overflow-wrap:anywhere}
+.cashier-shift-result-grid .is-negative strong,.cashier-shift-history .is-negative{color:#ff929a}
+.cashier-shift-result-grid .is-positive strong,.cashier-shift-history .is-positive{color:#8df0b9}
+.cashier-shift-history{margin-top:16px;border-top:1px solid #293d52;padding-top:12px}
+.cashier-shift-history summary{cursor:pointer;color:#b9cbe0;font-size:11px;font-weight:800}
+.cashier-shift-history-wrap{overflow-x:auto;margin-top:10px}
+.cashier-shift-history table{width:100%;border-collapse:collapse;white-space:nowrap}
+.cashier-shift-history th,.cashier-shift-history td{padding:9px 10px;text-align:right;border-bottom:1px solid #22364a;font-size:10px}
+.cashier-shift-history th{color:#8ea6bf;font-weight:700}
+.cashier-shift-history td{color:#d7e4f3}
+@media(max-width:760px){.cashier-shift-open-form{grid-template-columns:1fr}.cashier-shift-details{grid-template-columns:1fr}.cashier-shift-result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cashier-shift-header{flex-direction:column;align-items:flex-start}.cashier-shift-close-form{grid-template-columns:1fr}.cashier-shift-close-form .cashier-shift-actions{grid-column:auto}}

@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import CashierShiftPanel from "./CashierShiftPanel";
 import { initializeDesktopOfflineStore, isTauriDesktop, readLocalTableSnapshot, saveLocalTableSnapshot, queueLocalChangeWithSnapshot, queueLocalChangesWithSnapshots, newLocalUUID, syncPendingLocalChanges, countPendingLocalChanges, upsertLocalCacheRows, applyLocalChangeToSnapshot, hasPendingLocalChange, clearLegacyTrialSnapshotsForRelease } from "./lib/desktopOffline";
 
 function cairoMonth(value: string) {
@@ -1864,6 +1865,14 @@ export default function App() {
 
   async function addExpense(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (isTauriDesktop() && isDesktopNetworkOffline()) {
+      let cachedShift:any=null;
+      try { cachedShift=JSON.parse(localStorage.getItem("bebo_active_cashier_shift")||"null"); } catch {}
+      if (cachedShift?.status !== "open") {
+        setExpensesError("افتح الوردية قبل تسجيل المصروف. لازم تكون الوردية مفتوحة حتى لو الإنترنت فاصل.");
+        return;
+      }
+    }
     const amount = Number(expenseAmount);
     if (!expenseTitle.trim() || !Number.isFinite(amount) || amount <= 0) {
       setExpensesError("اكتب اسم المصروف ومبلغًا صحيحًا أكبر من صفر.");
@@ -2139,6 +2148,14 @@ export default function App() {
   async function addSale(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSalesError("");
+    if (isTauriDesktop() && isDesktopNetworkOffline()) {
+      let cachedShift:any=null;
+      try { cachedShift=JSON.parse(localStorage.getItem("bebo_active_cashier_shift")||"null"); } catch {}
+      if (cachedShift?.status !== "open") {
+        setSalesError("افتح الوردية قبل تسجيل البيع. لازم تكون الوردية مفتوحة حتى لو الإنترنت فاصل.");
+        return;
+      }
+    }
     const quantity = Number(saleQuantity);
     const manual = saleProductId === "__manual__";
     const product = saleProducts.find(item => item.id === saleProductId);
@@ -2396,6 +2413,14 @@ export default function App() {
   }
 
   async function startDeviceSession(device:any) {
+    if (isTauriDesktop() && isDesktopNetworkOffline()) {
+      let cachedShift:any=null;
+      try { cachedShift=JSON.parse(localStorage.getItem("bebo_active_cashier_shift")||"null"); } catch {}
+      if (cachedShift?.status !== "open") {
+        setDeviceError("افتح الوردية قبل تشغيل أي روم. الوردية المفتوحة هي اللي هتجمع حساب الجلسة.");
+        return;
+      }
+    }
     if (!isDesktopNetworkOffline() && !ensureDeviceOnlineForWrite()) return;
     const mode = sessionMode[device.id] || "open";
     const minutes = Number(sessionMinutes[device.id] || 60);
@@ -3321,7 +3346,7 @@ export default function App() {
       <section className="dashboard-main">
         <header className="topbar"><button className="mobile-menu" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div><h1>{activeSection}</h1><p>أهلاً بيك يا {profile.full_name}، نورت BeBo PlayStation</p></div><div className="topbar-actions"><button type="button" className="theme-toggle-button" onClick={()=>setColorTheme(current=>current==="midnight"?"classic":"midnight")} title="تبديل ألوان النظام"><Palette size={17}/><span>{colorTheme==="midnight"?"الألوان الأصلية":"ألوان الصورة"}</span></button>{isDesktopApp && <span className={`desktop-storage-indicator ${desktopStorageStatus}`} title="التخزين المحلي على جهاز الكاشير">{desktopStorageStatus==="ready"?"التخزين المحلي جاهز":desktopStorageStatus==="loading"?"تهيئة التخزين المحلي...":"تعذر تهيئة التخزين المحلي"}</span>}{isDesktopApp && isDesktopNetworkOffline() && <span className="desktop-network-indicator">غير متصل — العمل محليًا</span>}{isDesktopApp && desktopSyncPending>0 && <span className={`desktop-sync-indicator ${desktopSyncError?"error":"pending"}`} title={desktopSyncError || "عمليات محفوظة محليًا وتنتظر المزامنة"}>{desktopSyncError?"مزامنة معلقة بسبب خطأ":`عمليات معلقة: ${desktopSyncPending}`}</span>}<span className="live-indicator">النظام يعمل</span><Bell size={19}/></div></header>
         {activeSection==="الرئيسية"?<>
-          <div className="dashboard-welcome"><div><span>لوحة التحكم</span><h2>كل شغلك في مكان واحد 🎮</h2><p>تابع الأجهزة والجلسات والمبيعات وإدارة المكان بسهولة.</p></div><Gamepad2 className="welcome-gamepad" size={72}/></div>
+          <CashierShiftPanel pendingSync={desktopSyncPending} offline={isDesktopNetworkOffline()} />
           <div className="section-heading"><div><h2>نظرة عامة</h2><p>ملخص أقسام النظام</p></div></div>
           {dashboardError && <div className="device-error" role="alert">{dashboardError}</div>}
           <div className="stats-grid">
