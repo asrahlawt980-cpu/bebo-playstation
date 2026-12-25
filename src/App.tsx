@@ -3243,12 +3243,12 @@ export default function App() {
           return;
         }
         const rawCount=window.prompt(
-          "كل الرومات مقفولة. قبل تسجيل الخروج هنقفل الوردية المفتوحة باسم "+(shift.opened_by_username||"اليوزر المسجل")+" .\nاكتب المبلغ الفعلي الموجود في الخزنة بالجنيه:",
-          "0"
+          "كل الرومات مقفولة. قبل تسجيل الخروج هنقفل الوردية المفتوحة باسم "+(shift.opened_by_username||"اليوزر المسجل")+" .\nاكتب إجمالي النقدي الموجود معاك + التحويلات (إنستا باي / فيزا) بالجنيه:",
+          ""
         );
         if (rawCount===null) return;
         if (rawCount.trim()==="" || !Number.isFinite(Number(rawCount)) || Number(rawCount)<0) {
-          window.alert("اكتب مبلغًا صحيحًا للخزنة. الوردية ما زالت مفتوحة ولم يتم تسجيل الخروج.");
+          window.alert("اكتب إجماليًا صحيحًا للنقدي والتحويلات. الوردية ما زالت مفتوحة ولم يتم تسجيل الخروج.");
           return;
         }
         const {data:closedResult,error:closeError}=await supabase.rpc("close_cashier_shift",{
