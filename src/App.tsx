@@ -511,11 +511,18 @@ export default function App() {
       if (!data?.session?.access_token || !data?.session?.refresh_token || !data?.profile) {
         throw new Error("استجابة تسجيل الدخول غير مكتملة.");
       }
-      const { error: sessionError } = await supabase.auth.setSession(data.session);
+      const { data: sessionData, error: sessionError } = await supabase.auth.setSession(data.session);
       if (sessionError) throw sessionError;
+      const sessionUserId = sessionData.session?.user?.id;
+      const profileUserId = typeof data.profile.id === "string" ? data.profile.id : "";
+      const authenticatedUserId = sessionUserId || profileUserId;
+      if (!authenticatedUserId || (sessionUserId && profileUserId && sessionUserId !== profileUserId)) {
+        await supabase.auth.signOut().catch(() => undefined);
+        throw new Error("تعذر مطابقة جلسة الدخول مع الحساب. حاول مرة أخرى.");
+      }
       localStorage.setItem("bebo_profile", JSON.stringify(data.profile));
       localStorage.setItem("bebo_profile_checked_at", String(Date.now()));
-      localStorage.setItem("bebo_actor_user_id", data.session.user.id);
+      localStorage.setItem("bebo_actor_user_id", authenticatedUserId);
       setSavedUsernames(current => {
         const next = [normalizedUsername, ...current.filter(value => value !== normalizedUsername)].slice(0, 12);
         try { localStorage.setItem("bebo_saved_usernames", JSON.stringify(next)); } catch { /* Keep login usable when storage is unavailable. */ }
