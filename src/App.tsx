@@ -1510,15 +1510,56 @@ export default function App() {
   }, [profile, activeSection]);
 
   async function logout() {
-    await supabase.auth.signOut();
-    localStorage.removeItem("bebo_profile");
-    localStorage.removeItem("bebo_active_section");
-    setLoginFeedback("idle");
-    setError("");
-    setNotice("");
-    setProfile(null);
-    setUsername("");
-    setPassword("");
+    try {
+      const {data:shift,error:shiftError}=await supabase
+        .from("cashier_shifts").select("id,opened_by_username").eq("status","open").maybeSingle();
+      if (shiftError) {
+        window.alert("تعذر التأكد من حالة الوردية. مش هنسجل خروج قبل ما نضمن حفظ الحسابات.\n"+shiftError.message);
+        return;
+      }
+      if (shift) {
+        const {count:activeRooms,error:roomsError}=await supabase
+          .from("device_sessions").select("id",{count:"exact",head:true}).is("ended_at",null);
+        if (roomsError) {
+          window.alert("تعذر التأكد إن كل الرومات مقفولة. جرّب مرة تانية قبل تسجيل الخروج.");
+          return;
+        }
+        if ((activeRooms||0)>0) {
+          window.alert("مينفعش تسجل خروج والوردية مفتوحة وفيه روم شغال. اقفل كل الرومات الأول.");
+          setActiveSection("الأجهزة");
+          return;
+        }
+        const rawCount=window.prompt(
+          "كل الرومات مقفولة. قبل تسجيل الخروج هنقفل الوردية المفتوحة باسم "+(shift.opened_by_username||"اليوزر المسجل")+" .\nاكتب المبلغ الفعلي الموجود في الخزنة بالجنيه:",
+          "0"
+        );
+        if (rawCount===null) return;
+        if (rawCount.trim()==="" || !Number.isFinite(Number(rawCount)) || Number(rawCount)<0) {
+          window.alert("اكتب مبلغًا صحيحًا للخزنة. الوردية ما زالت مفتوحة ولم يتم تسجيل الخروج.");
+          return;
+        }
+        const {data:closedResult,error:closeError}=await supabase.rpc("close_cashier_shift",{
+          p_shift_id:shift.id,p_counted_cash:Number(rawCount),p_notes:"إغلاق تلقائي عند تسجيل الخروج بعد التأكد من إغلاق كل الرومات."
+        });
+        if (closeError || !(closedResult?.shift||closedResult)?.id || (closedResult?.shift||closedResult).status!=="closed") {
+          window.alert("تعذر قفل الوردية، لذلك لم يتم تسجيل الخروج.\n"+(closeError?.message||"الخادم لم يؤكد إغلاق الوردية."));
+          return;
+        }
+        localStorage.removeItem("bebo_active_cashier_shift");
+      }
+      await supabase.auth.signOut();
+      localStorage.removeItem("bebo_profile");
+      localStorage.removeItem("bebo_active_section");
+      localStorage.removeItem("bebo_active_cashier_shift");
+      setLoginFeedback("idle");
+      setError("");
+      setNotice("");
+      setProfile(null);
+      setUsername("");
+      setPassword("");
+    } catch (err:any) {
+      window.alert("تعذر تسجيل الخروج بأمان: "+(err?.message||"خطأ غير معروف"));
+    }
   }
 
   async function downloadFullBackup() {
