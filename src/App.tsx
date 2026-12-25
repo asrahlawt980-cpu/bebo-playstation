@@ -981,7 +981,7 @@ export default function App() {
     setLedgerEdit({
       kind:"sale",id:sale.id,title:String(sale.product_name||""),category:String(sale.category||"other"),
       quantity:String(sale.quantity??1),unitPrice:String(sale.unit_price??0),amount:"",
-      paymentMethod:sale.payment_method==="card"||sale.payment_method==="instapay"?sale.payment_method:"cash",
+      paymentMethod:sale.payment_method==="card"||sale.payment_method==="instapay"?"instapay":"cash,
       notes:String(sale.notes||"")
     });
   }
@@ -991,7 +991,7 @@ export default function App() {
     setLedgerEdit({
       kind:"expense",id:item.id,title:String(item.title||""),category:String(item.category||"أخرى"),
       quantity:"1",unitPrice:"",amount:String(item.amount??0),
-      paymentMethod:item.payment_method==="card"||item.payment_method==="instapay"?item.payment_method:"cash",
+      paymentMethod:item.payment_method==="card"||item.payment_method==="instapay"?"instapay":"cash,
       notes:String(item.notes||"")
     });
   }
@@ -1530,7 +1530,7 @@ export default function App() {
           return;
         }
         const rawCount=window.prompt(
-          "كل الرومات مقفولة. قبل تسجيل الخروج هنقفل الوردية المفتوحة باسم "+(shift.opened_by_username||"اليوزر المسجل")+" .\nاكتب إجمالي النقدي الموجود معاك + التحويلات (إنستا باي / فيزا) بالجنيه:",
+          "كل الرومات مقفولة. قبل تسجيل الخروج هنقفل الوردية المفتوحة باسم "+(shift.opened_by_username||"اليوزر المسجل")+" .\nاكتب إجمالي النقدي الموجود معاك + التحويلات بالجنيه:",
           ""
         );
         if (rawCount===null) return;
@@ -1908,7 +1908,7 @@ export default function App() {
                   <div className="ledger-record-details">
                     <div><small>الكمية</small><strong>{sale.quantity}</strong></div>
                     <div><small>سعر الوحدة</small><strong>{reportMoney(Number(sale.unit_price||0))} ج</strong></div>
-                    <div><small>طريقة الدفع</small><strong><span className={"ledger-payment-badge "+(sale.payment_method||"cash")}>{sale.payment_method==="cash"?"نقدي":sale.payment_method==="card"?"فيزا / بطاقة":"إنستا باي"}</span></strong></div>
+                    <div><small>طريقة الدفع</small><strong><span className={"ledger-payment-badge "+(sale.payment_method||"cash")}>{sale.payment_method==="cash"?"نقدي":"تحويلات"}</span></strong></div>
                     <div><small>التصنيف</small><strong>{sale.category||"—"}</strong></div>
                   </div>
                   {sale.notes&&<div className="ledger-record-notes"><b>ملاحظات:</b> {sale.notes}</div>}
@@ -1930,7 +1930,7 @@ export default function App() {
                 <label>المبلغ بالجنيه<input type="number" min="0.01" step="0.01" value={saleManualAmount} onChange={e=>setSaleManualAmount(e.target.value)} placeholder="0.00" required/></label>
               </> : <label>سعر الوحدة<input value={saleProducts.find(p=>p.id===saleProductId)?Number(saleProducts.find(p=>p.id===saleProductId).price).toFixed(2)+" جنيه":"—"} readOnly/></label>}
               <label>الكمية<input type="number" min="1" step="1" value={saleQuantity} onChange={e=>setSaleQuantity(e.target.value)} required/></label>
-              <label>طريقة الدفع<select value={salePaymentMethod} onChange={e=>setSalePaymentMethod(e.target.value as "cash"|"card"|"instapay")}><option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option></select></label>
+              <label>طريقة الدفع<select value={salePaymentMethod} onChange={e=>setSalePaymentMethod(e.target.value as "cash"|"card"|"instapay")}><option value="cash">نقدي</option><option value="instapay">تحويلات</option></select></label>
               <label className="sales-notes-field">ملاحظات (اختياري)<input value={saleNotes} onChange={e=>setSaleNotes(e.target.value)} placeholder="أي تفاصيل إضافية"/></label>
             </div>
             <div className="sales-form-footer"><strong>الإجمالي: {((saleProductId==="__manual__"?Number(saleManualAmount)||0:Number(saleProducts.find(p=>p.id===saleProductId)?.price)||0)*(Number(saleQuantity)||0)).toFixed(2)} جنيه</strong><button type="submit" disabled={saleSaving}>{saleSaving?"جاري الحفظ...":"حفظ عملية البيع"}</button></div>
@@ -1964,7 +1964,7 @@ export default function App() {
                   </div>
                   <div className="ledger-record-details">
                     <div><small>نوع المصروف</small><strong>{item.category||"—"}</strong></div>
-                    <div><small>طريقة الدفع</small><strong><span className={"ledger-payment-badge "+(item.payment_method||"cash")}>{item.payment_method==="cash"?"نقدي":item.payment_method==="card"?"فيزا / بطاقة":"إنستا باي"}</span></strong></div>
+                    <div><small>طريقة الدفع</small><strong><span className={"ledger-payment-badge "+(item.payment_method||"cash")}>{item.payment_method==="cash"?"نقدي":"تحويلات"}</span></strong></div>
                     <div><small>رقم العملية</small><strong className="ledger-id-value">{String(item.id).slice(0,8).toUpperCase()}</strong></div>
                   </div>
                   {item.notes&&<div className="ledger-record-notes"><b>ملاحظات:</b> {item.notes}</div>}
@@ -1978,7 +1978,7 @@ export default function App() {
               <label>اسم المصروف<input value={expenseTitle} onChange={e=>setExpenseTitle(e.target.value)} placeholder="مثال: شراء مشروبات أو كهرباء" required/></label>
               <label>نوع المصروف<select value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)}><option>مشتريات</option><option>كهرباء</option><option>إيجار</option><option>إنترنت</option><option>صيانة</option><option>رواتب</option><option>نظافة</option><option>أخرى</option></select></label>
               <label>المبلغ بالجنيه<input type="number" min="0.01" step="0.01" value={expenseAmount} onChange={e=>setExpenseAmount(e.target.value)} placeholder="0.00" required/></label>
-              <label>طريقة الدفع<select value={expensePaymentMethod} onChange={e=>setExpensePaymentMethod(e.target.value as "cash"|"card"|"instapay")}><option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option></select></label>
+              <label>طريقة الدفع<select value={expensePaymentMethod} onChange={e=>setExpensePaymentMethod(e.target.value as "cash"|"card"|"instapay")}><option value="cash">نقدي</option><option value="instapay">تحويلات</option></select></label>
               <label className="sales-notes-field">ملاحظات (اختياري)<input value={expenseNotes} onChange={e=>setExpenseNotes(e.target.value)} placeholder="أي تفاصيل إضافية"/></label>
             </div>
             <div className="sales-form-footer"><strong>المبلغ: {(Number(expenseAmount)||0).toFixed(2)} جنيه</strong><button type="submit" disabled={expenseSaving}>{expenseSaving?"جاري الحفظ...":"حفظ المصروف"}</button></div>
@@ -2001,30 +2001,28 @@ export default function App() {
               <div className="sales-panel-title"><h3>تفصيل المبيعات</h3><span>إجمالي {reportMoney(salesCash+salesCard+salesInstapay)} جنيه</span></div>
               <div className="sales-summary-grid">
                 <div className="sales-summary-card"><span>نقدي</span><strong>{reportMoney(salesCash)} ج</strong></div>
-                <div className="sales-summary-card"><span>فيزا / بطاقة</span><strong>{reportMoney(salesCard)} ج</strong></div>
-                <div className="sales-summary-card"><span>إنستا باي</span><strong>{reportMoney(salesInstapay)} ج</strong></div>
+                <div className="sales-summary-card"><span>تحويلات</span><strong>{reportMoney(salesCard+salesInstapay)} ج</strong></div>
               </div>
             </section>
             <section className="sales-history-panel">
               <div className="sales-panel-title"><h3>تفصيل المصروفات</h3><span>إجمالي {reportMoney(expensesCash+expensesCard+expensesInstapay)} جنيه</span></div>
               <div className="sales-summary-grid">
                 <div className="sales-summary-card"><span>نقدي</span><strong>{reportMoney(expensesCash)} ج</strong></div>
-                <div className="sales-summary-card"><span>فيزا / بطاقة</span><strong>{reportMoney(expensesCard)} ج</strong></div>
-                <div className="sales-summary-card"><span>إنستا باي</span><strong>{reportMoney(expensesInstapay)} ج</strong></div>
+                <div className="sales-summary-card"><span>تحويلات</span><strong>{reportMoney(expensesCard+expensesInstapay)} ج</strong></div>
               </div>
             </section>
             <section className="sales-history-panel cash-detail-panel">
               <div className="sales-panel-title"><h3>تفاصيل مبيعات اليوم</h3><span>{cashReportSales.length} عملية بيع</span></div>
               {cashReportSales.length===0?<div className="devices-loading">لا توجد مبيعات مسجلة في هذا اليوم.</div>:<div className="sales-table-wrap"><table className="sales-table">
                 <thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>طريقة الدفع</th><th>الوقت</th><th>ملاحظات</th></tr></thead>
-                <tbody>{cashReportSales.map((row:any)=><tr key={row.id}><td>{row.product_name||"بيع"}</td><td>{row.quantity}</td><td>{reportMoney(Number(row.unit_price||0))} ج</td><td className="sales-total-cell">{reportMoney(Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)))} ج</td><td>{row.payment_method==="cash"?"نقدي":row.payment_method==="card"?"فيزا / بطاقة":"إنستا باي"}</td><td>{new Date(row.created_at).toLocaleTimeString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{row.notes||"—"}</td></tr>)}</tbody>
+                <tbody>{cashReportSales.map((row:any)=><tr key={row.id}><td>{row.product_name||"بيع"}</td><td>{row.quantity}</td><td>{reportMoney(Number(row.unit_price||0))} ج</td><td className="sales-total-cell">{reportMoney(Number(row.total_amount||Number(row.unit_price||0)*Number(row.quantity||0)))} ج</td><td>{row.payment_method==="cash"?"نقدي":"تحويلات"}</td><td>{new Date(row.created_at).toLocaleTimeString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{row.notes||"—"}</td></tr>)}</tbody>
               </table></div>}
             </section>
             <section className="sales-history-panel cash-detail-panel">
               <div className="sales-panel-title"><h3>تفاصيل مصروفات اليوم</h3><span>{cashReportExpenses.length} عملية مصروف</span></div>
               {cashReportExpenses.length===0?<div className="devices-loading">لا توجد مصروفات مسجلة في هذا اليوم.</div>:<div className="sales-table-wrap"><table className="sales-table">
                 <thead><tr><th>المصروف</th><th>النوع</th><th>المبلغ</th><th>طريقة الدفع</th><th>الوقت</th><th>ملاحظات</th></tr></thead>
-                <tbody>{cashReportExpenses.map((row:any)=><tr key={row.id}><td>{row.title||"مصروف"}</td><td>{row.category||"—"}</td><td className="sales-total-cell">{reportMoney(Number(row.amount||0))} ج</td><td>{row.payment_method==="cash"?"نقدي":row.payment_method==="card"?"فيزا / بطاقة":"إنستا باي"}</td><td>{new Date(row.created_at).toLocaleTimeString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{row.notes||"—"}</td></tr>)}</tbody>
+                <tbody>{cashReportExpenses.map((row:any)=><tr key={row.id}><td>{row.title||"مصروف"}</td><td>{row.category||"—"}</td><td className="sales-total-cell">{reportMoney(Number(row.amount||0))} ج</td><td>{row.payment_method==="cash"?"نقدي":"تحويلات"}</td><td>{new Date(row.created_at).toLocaleTimeString("ar-EG",{timeZone:"Africa/Cairo"})}</td><td>{row.notes||"—"}</td></tr>)}</tbody>
               </table></div>}
             </section>
             <section className="sales-history-panel cash-detail-panel">
@@ -2244,14 +2242,14 @@ export default function App() {
                 <label>الكمية<input type="number" min="1" step="1" value={ledgerEdit.quantity} onChange={e=>setLedgerEdit(old=>old?{...old,quantity:e.target.value}:old)}/></label>
                 <label>سعر الوحدة<input type="number" min="0.01" step="0.01" value={ledgerEdit.unitPrice} onChange={e=>setLedgerEdit(old=>old?{...old,unitPrice:e.target.value}:old)}/></label>
               </div>
-              <label>طريقة الدفع<select value={ledgerEdit.paymentMethod} onChange={e=>setLedgerEdit(old=>old?{...old,paymentMethod:e.target.value as "cash"|"card"|"instapay"}:old)}><option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option></select></label>
+              <label>طريقة الدفع<select value={ledgerEdit.paymentMethod} onChange={e=>setLedgerEdit(old=>old?{...old,paymentMethod:e.target.value as "cash"|"card"|"instapay"}:old)}><option value="cash">نقدي</option><option value="instapay">تحويلات</option></select></label>
               <div className="ledger-edit-total"><span>الإجمالي بعد التعديل</span><strong>{((Number(ledgerEdit.quantity)||0)*(Number(ledgerEdit.unitPrice)||0)).toFixed(2)} جنيه</strong></div>
             </> : <>
               <div className="simple-fridge-pair ledger-edit-pair">
                 <label>نوع المصروف<input value={ledgerEdit.category} onChange={e=>setLedgerEdit(old=>old?{...old,category:e.target.value}:old)} placeholder="مثال: مشتريات"/></label>
                 <label>المبلغ بالجنيه<input type="number" min="0.01" step="0.01" value={ledgerEdit.amount} onChange={e=>setLedgerEdit(old=>old?{...old,amount:e.target.value}:old)}/></label>
               </div>
-              <label>طريقة الدفع<select value={ledgerEdit.paymentMethod} onChange={e=>setLedgerEdit(old=>old?{...old,paymentMethod:e.target.value as "cash"|"card"|"instapay"}:old)}><option value="cash">نقدي</option><option value="card">فيزا / بطاقة</option><option value="instapay">إنستا باي</option></select></label>
+              <label>طريقة الدفع<select value={ledgerEdit.paymentMethod} onChange={e=>setLedgerEdit(old=>old?{...old,paymentMethod:e.target.value as "cash"|"card"|"instapay"}:old)}><option value="cash">نقدي</option><option value="instapay">تحويلات</option></select></label>
             </>}
             <label>ملاحظات (اختياري)<input value={ledgerEdit.notes} onChange={e=>setLedgerEdit(old=>old?{...old,notes:e.target.value}:old)} placeholder="أضف ملاحظة لو محتاج"/></label>
             <div className="simple-item-modal-actions"><button type="button" className="simple-item-cancel" disabled={ledgerEditSaving} onClick={()=>setLedgerEdit(null)}>إلغاء</button><button type="button" className="simple-item-save" disabled={ledgerEditSaving||!ledgerEdit.title.trim()} onClick={saveLedgerEdit}>{ledgerEditSaving?"جاري الحفظ...":"حفظ التعديلات"}</button></div>
