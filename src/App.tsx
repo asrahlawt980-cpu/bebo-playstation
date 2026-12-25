@@ -1947,7 +1947,7 @@ export default function App() {
     setLedgerEdit({
       kind:"sale",id:sale.id,title:String(sale.product_name||""),category:String(sale.category||"other"),
       quantity:String(sale.quantity??1),unitPrice:String(sale.unit_price??0),amount:"",
-      paymentMethod:sale.payment_method==="card"||sale.payment_method==="instapay"?"instapay":"cash,
+      paymentMethod:sale.payment_method==="card"||sale.payment_method==="instapay"?"instapay":"cash",
       notes:String(sale.notes||"")
     });
   }
@@ -1957,7 +1957,7 @@ export default function App() {
     setLedgerEdit({
       kind:"expense",id:item.id,title:String(item.title||""),category:String(item.category||"أخرى"),
       quantity:"1",unitPrice:"",amount:String(item.amount??0),
-      paymentMethod:item.payment_method==="card"||item.payment_method==="instapay"?"instapay":"cash,
+      paymentMethod:item.payment_method==="card"||item.payment_method==="instapay"?"instapay":"cash",
       notes:String(item.notes||"")
     });
   }
