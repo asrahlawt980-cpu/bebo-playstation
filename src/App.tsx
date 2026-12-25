@@ -36,6 +36,8 @@ export default function App() {
   const [resetEmail, setResetEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [notice, setNotice] = useState("");
+  const [loginFeedback, setLoginFeedback] = useState<"idle"|"error"|"success">("idle");
+  const [loginIntroStage, setLoginIntroStage] = useState<"wake"|"brand"|"exit"|"off">("wake");
   const [activeSection, setActiveSection] = useState(() => { try { const saved = localStorage.getItem("bebo_active_section"); return saved || "الرئيسية"; } catch { return "الرئيسية"; } });
   const [dashboardStats, setDashboardStats] = useState({devices:0,activeSessions:0,sales:0,net:0});
   const [dashboardLoading, setDashboardLoading] = useState(false);
@@ -49,6 +51,20 @@ export default function App() {
     document.documentElement.dataset.beboTheme = colorTheme;
     try { localStorage.setItem("bebo_color_theme", colorTheme); } catch {}
   }, [colorTheme]);
+
+  // Login-only startup animation. The authenticated dashboard is not affected.
+  useEffect(() => {
+    if (profile) { setLoginIntroStage("off"); return; }
+    setLoginIntroStage("wake");
+    const brandTimer = window.setTimeout(() => setLoginIntroStage("brand"), 520);
+    const exitTimer = window.setTimeout(() => setLoginIntroStage("exit"), 1750);
+    const offTimer = window.setTimeout(() => setLoginIntroStage("off"), 2350);
+    return () => {
+      window.clearTimeout(brandTimer);
+      window.clearTimeout(exitTimer);
+      window.clearTimeout(offTimer);
+    };
+  }, [profile]);
   const [devices, setDevices] = useState<{id:string;name:string;hourly_rate:number;status:string;session_started_at?:string|null;session_mode?:string|null;session_end_at?:string|null}[]>([]);
   const [deviceLoading, setDeviceLoading] = useState(false);
   const [deviceError, setDeviceError] = useState("");
@@ -249,6 +265,13 @@ export default function App() {
   async function handleLogin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
+    setNotice("");
+    setLoginFeedback("idle");
+    if (!username.trim() || !password) {
+      setError("اكتب اسم المستخدم وكلمة المرور أولاً.");
+      setLoginFeedback("error");
+      return;
+    }
     setLoading(true);
     try {
       const normalizedUsername = username.trim().toLowerCase();
@@ -262,7 +285,6 @@ export default function App() {
       }
       const { error: sessionError } = await supabase.auth.setSession(data.session);
       if (sessionError) throw sessionError;
-      setProfile(data.profile);
       localStorage.setItem("bebo_profile", JSON.stringify(data.profile));
       setSavedUsernames(current => {
         const next = [normalizedUsername, ...current.filter(value => value !== normalizedUsername)].slice(0, 12);
@@ -270,8 +292,12 @@ export default function App() {
         return next;
       });
       setPassword("");
+      setLoginFeedback("success");
+      await new Promise<void>(resolve => window.setTimeout(resolve, 1450));
+      setProfile(data.profile);
     } catch (err) {
       setError(err instanceof Error ? err.message : "حدث خطأ أثناء تسجيل الدخول.");
+      setLoginFeedback("error");
     } finally {
       setLoading(false);
     }
@@ -997,8 +1023,7 @@ export default function App() {
         setLedgerEdit(null);
       }
     } else {
-      const amount=Number(ledgerEdit.amount);
-      const category=ledgerEdit.category.trim();
+      const amount=Number(ledgerEdit.amount);      const category=ledgerEdit.category.trim();
       if (!category||!Number.isFinite(amount)||amount<=0) {
         setExpensesError("راجع نوع المصروف والمبلغ.");
         setLedgerEditSaving(false);
@@ -1487,6 +1512,9 @@ export default function App() {
     await supabase.auth.signOut();
     localStorage.removeItem("bebo_profile");
     localStorage.removeItem("bebo_active_section");
+    setLoginFeedback("idle");
+    setError("");
+    setNotice("");
     setProfile(null);
     setUsername("");
     setPassword("");
@@ -1997,8 +2025,7 @@ export default function App() {
               <label>اسم الموظف<input required value={employeeName} onChange={e=>setEmployeeName(e.target.value)} placeholder="الاسم الكامل"/></label>
               <label>اسم المستخدم<input required minLength={3} maxLength={25} pattern="[a-zA-Z0-9_]+" value={employeeUsername} onChange={e=>setEmployeeUsername(e.target.value.toLowerCase())} placeholder="مثال: ali_1"/></label>
               <label className="sales-notes-field">كلمة المرور {editingEmployee && <small>(اتركها فارغة للاحتفاظ بالحالية)</small>}<input type="password" required={!editingEmployee} minLength={editingEmployee?0:6} value={employeePassword} onChange={e=>setEmployeePassword(e.target.value)} placeholder={editingEmployee?"كلمة مرور جديدة اختيارية":"6 أحرف على الأقل"}/></label>
-            </div>
-            <div className="sales-form-footer"><strong>{editingEmployee?"تعديل بيانات الحساب":"إنشاء حساب بصلاحية موظف"}</strong><button type="submit" disabled={employeeSaving}>{employeeSaving?"جاري الحفظ...":editingEmployee?"حفظ التعديلات":"إضافة الموظف"}</button></div>
+            </div>            <div className="sales-form-footer"><strong>{editingEmployee?"تعديل بيانات الحساب":"إنشاء حساب بصلاحية موظف"}</strong><button type="submit" disabled={employeeSaving}>{employeeSaving?"جاري الحفظ...":editingEmployee?"حفظ التعديلات":"إضافة الموظف"}</button></div>
           </form>
           <section className="sales-history-panel">
             <div className="sales-panel-title"><h3>حسابات الموظفين</h3><div className="employee-actions"><button type="button" className="employee-refresh" onClick={loadEmployees}>تحديث القائمة</button><button type="button" className="employee-refresh" onClick={clearTestEmployees} disabled={employeeSaving || employeeLoading}>مسح الحسابات التجريبية</button></div></div>
@@ -2279,17 +2306,22 @@ export default function App() {
   }
 
   return (
-    <main className="login-page">
+    <main className="login-page login-page-midnight" dir="rtl">
       <div className="glow glow-one" /><div className="glow glow-two" />
-      <section className="login-card">
-        <div className="brand-icon"><Gamepad2 size={38}/><span className="brand-zap"><Zap size={15} fill="currentColor"/></span></div>
-        <div className="brand-name">BeBo <span>PlayStation</span></div>
-        <div className="brand-subtitle">MANAGEMENT SYSTEM</div>
+      {loginIntroStage !== "off" && (
+        <div className={`login-intro-overlay phase-${loginIntroStage}`} aria-hidden="true">
+          <div className="login-intro-light" /><div className="login-intro-sweep" />
+          <div className="login-intro-brand"><div className="login-intro-mark">B</div><strong>BeBo</strong><small>PLAYSTATION MANAGEMENT</small><span className="login-intro-progress"><i /></span></div>
+        </div>
+      )}
+      <section className={loginFeedback === "error" ? "login-card login-card-error" : "login-card"}>
+        <div className="brand-icon"><span className="brand-letter">B</span></div>
+        <div className="brand-name">BeBo</div>
+        <div className="brand-subtitle">PLAYSTATION MANAGEMENT</div>
         <div className="welcome">
           <h1>{recoveryMode ? "تعيين كلمة مرور جديدة" : resetMode ? "استعادة كلمة المرور" : "أهلاً بيك من جديد"}</h1>
           <p>{recoveryMode ? "اكتب كلمة المرور الجديدة لحسابك" : resetMode ? "اكتب البريد الإلكتروني المرتبط بحسابك" : "سجّل دخولك لإدارة المكان"}</p>
         </div>
-
         {recoveryMode ? (
           <form onSubmit={saveNewPassword}>
             <label htmlFor="new-password">كلمة المرور الجديدة</label>
@@ -2303,10 +2335,10 @@ export default function App() {
             {error && <div className="error-message" role="alert">{error}</div>}
             {notice && <div className="success-message" role="status">{notice}</div>}
             <button className="login-button" type="submit" disabled={loading}>{loading ? "جاري الإرسال..." : "إرسال رابط الاستعادة"}</button>
-            <button className="text-button" type="button" onClick={()=>{setResetMode(false);setError("");setNotice("");}}>رجوع لتسجيل الدخول</button>
+            <button className="text-button" type="button" onClick={()=>{setResetMode(false);setError("");setNotice("");setLoginFeedback("idle");}}>رجوع لتسجيل الدخول</button>
           </form>
         ) : (
-          <form onSubmit={handleLogin}>
+          <form onSubmit={handleLogin} noValidate>
             {savedUsernames.length > 0 && <>
               <label htmlFor="saved-username">اختيار اسم محفوظ</label>
               <div className="input-wrap saved-username-wrap"><UserRound size={19}/><select id="saved-username" value="" onChange={e=>{if(e.target.value)setUsername(e.target.value);}}>
@@ -2315,17 +2347,25 @@ export default function App() {
               </select></div>
             </>}
             <label htmlFor="username">اسم المستخدم</label>
-            <div className="input-wrap"><UserRound size={19}/><input id="username" autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} placeholder="اكتب اسم المستخدم" required/></div>
+            <div className="input-wrap"><UserRound size={19}/><input id="username" autoComplete="username" value={username} onChange={e=>{setUsername(e.target.value);if(loginFeedback==="error"){setLoginFeedback("idle");setError("");}}} placeholder="اكتب اسم المستخدم" required/></div>
             <label htmlFor="password">كلمة المرور</label>
-            <div className="input-wrap"><LockKeyhole size={19}/><input id="password" autoComplete="current-password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="اكتب كلمة المرور" required/><button type="button" className="eye" aria-label="إظهار كلمة المرور" onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button></div>
+            <div className="input-wrap"><LockKeyhole size={19}/><input id="password" autoComplete="current-password" type={showPassword?"text":"password"} value={password} onChange={e=>{setPassword(e.target.value);if(loginFeedback==="error"){setLoginFeedback("idle");setError("");}}} placeholder="اكتب كلمة المرور" required/><button type="button" className="eye" aria-label="إظهار كلمة المرور" onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button></div>
             {error && <div className="error-message" role="alert">{error}</div>}
             {notice && <div className="success-message" role="status">{notice}</div>}
-            <button className="login-button" type="submit" disabled={loading}>{loading?"جاري تسجيل الدخول...":"تسجيل الدخول"} <span>←</span></button>
-            <button className="text-button" type="button" onClick={()=>{setResetMode(true);setError("");setNotice("");}}>نسيت كلمة المرور؟</button>
+            <button className="login-button" type="submit" disabled={loading}>{loading?"جاري التحقق...":"تسجيل الدخول"} <span>←</span></button>
+            <button className="text-button" type="button" onClick={()=>{setResetMode(true);setError("");setNotice("");setLoginFeedback("idle");}}>نسيت كلمة المرور؟</button>
           </form>
         )}
         {!resetMode && !recoveryMode && <div className="secure-note"><LockKeyhole size={14}/> دخول آمن باسم المستخدم وكلمة المرور</div>}
       </section>
+      {loginFeedback === "success" && (
+        <div className="login-success-overlay" role="status" aria-live="assertive">
+          <div className="login-success-content">
+            <div className="login-success-symbol"><div className="login-success-ring" /><div className="login-success-particles">{Array.from({length:12},(_,index)=><i key={index}/>)}</div><div className="login-success-check"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 25.5 20 35 39 14"/></svg></div></div>
+            <h2>تم تسجيل الدخول بنجاح</h2><p>جاري فتح مساحة العمل...</p>
+          </div>
+        </div>
+      )}
       <footer>BeBo PlayStation © 2026</footer>
     </main>
   );
