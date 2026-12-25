@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import CashierShiftPanel from "./CashierShiftPanel";
 
 function cairoMonth(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -1638,7 +1639,7 @@ export default function App() {
       <section className="dashboard-main">
         <header className="topbar"><button className="mobile-menu" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div><h1>{activeSection}</h1><p>أهلاً بيك يا {profile.full_name}، نورت BeBo PlayStation</p></div><div className="topbar-actions"><button type="button" className="theme-toggle-button" onClick={()=>setColorTheme(current=>current==="midnight"?"classic":"midnight")} title="تبديل ألوان النظام"><Palette size={17}/><span>{colorTheme==="midnight"?"الألوان الأصلية":"ألوان الصورة"}</span></button><span className="live-indicator">النظام يعمل</span><Bell size={19}/></div></header>
         {activeSection==="الرئيسية"?<>
-          <div className="dashboard-welcome"><div><span>لوحة التحكم</span><h2>كل شغلك في مكان واحد 🎮</h2><p>تابع الأجهزة والجلسات والمبيعات وإدارة المكان بسهولة.</p></div><Gamepad2 className="welcome-gamepad" size={72}/></div>
+          <CashierShiftPanel pendingSync={0} offline={false} />
           <div className="section-heading"><div><h2>نظرة عامة</h2><p>ملخص أقسام النظام</p></div></div>
           {dashboardError && <div className="device-error" role="alert">{dashboardError}</div>}
           <div className="stats-grid">
