@@ -112,7 +112,7 @@ export default function CashierShiftPanel({ pendingSync = 0, offline = false }: 
     if (offline) { setError("لازم يرجع الإنترنت قبل قفل الوردية عشان التقرير يتقفل على كل العمليات بعد المزامنة."); return; }
     if (pendingSync > 0) { setError("لسه فيه عمليات ديسكتوب مستنية المزامنة. لازم تكتمل قبل قفل الوردية."); return; }
     const amount = Number(countedCash);
-    if (countedCash.trim() === "" || !Number.isFinite(amount) || amount < 0) { setError("اكتب المبلغ الفعلي الموجود في الخزنة."); return; }
+    if (countedCash.trim() === "" || !Number.isFinite(amount) || amount < 0) { setError("اكتب إجمالي النقدي والتحويلات الموجودة معاك."); return; }
     setSaving(true); setError(""); setNotice("");
     try {
       const { data, error: rpcError } = await supabase.rpc("close_cashier_shift", {
@@ -162,8 +162,8 @@ export default function CashierShiftPanel({ pendingSync = 0, offline = false }: 
           {pendingSync > 0 && <div className="cashier-shift-message is-warning">عمليات مستنية المزامنة: {pendingSync}. مش هنسمح بقفل الوردية قبل رفعها عشان كل الإيراد يدخل في التقرير.</div>}
           {closeFormOpen ? (
             <div className="cashier-shift-close-form">
-              <label>المبلغ الفعلي الموجود في الخزنة (جنيه)
-                <input type="number" min="0" step="0.01" value={countedCash} onChange={event => setCountedCash(event.target.value)} placeholder="اكتب المبلغ اللي عديته فعليًا"/>
+              <label>إجمالي النقدي + التحويلات الموجودة معاك (جنيه)
+                <input type="number" min="0" step="0.01" value={countedCash} onChange={event => setCountedCash(event.target.value)} placeholder="اكتب إجمالي النقدي والتحويلات اللي عديتهم فعليًا"/>
               </label>
               <label>ملاحظات (اختياري)
                 <input value={closeNotes} onChange={event => setCloseNotes(event.target.value)} placeholder="ملاحظات على الوردية"/>
@@ -207,8 +207,8 @@ export default function CashierShiftPanel({ pendingSync = 0, offline = false }: 
           <div className="cashier-shift-result-grid">
             <div><span>إجمالي الإيراد</span><strong>{money(report.total_revenue)} ج</strong></div>
             <div><span>إجمالي المصروفات</span><strong>{money(report.expenses_total)} ج</strong></div>
-            <div><span>المفروض في الخزنة</span><strong>{money(report.expected_cash)} ج</strong></div>
-            <div><span>الموجود فعليًا</span><strong>{money(report.counted_cash)} ج</strong></div>
+            <div><span>المفروض (نقدي + تحويلات)</span><strong>{money(report.expected_cash)} ج</strong></div>
+            <div><span>الموجود (نقدي + تحويلات)</span><strong>{money(report.counted_cash)} ج</strong></div>
             <div className={difference < 0 ? "is-negative" : difference > 0 ? "is-positive" : ""}>
               <span>{difference < 0 ? "عجز" : difference > 0 ? "زيادة" : "فرق الخزنة"}</span>
               <strong>{money(Math.abs(difference))} ج</strong>
