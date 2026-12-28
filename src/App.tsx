@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Gamepad2, Eye, EyeOff, LockKeyhole, UserRound, Zap, LayoutDashboard, Monitor, Timer, ShoppingCart, Receipt, Wallet, Users, Menu, LogOut, Bell, Palette, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import MonitorManagement from "./MonitorManagement";
 import CashierShiftPanel from "./CashierShiftPanel";
 
 function cairoMonth(value: string) {
@@ -200,7 +201,7 @@ export default function App() {
 
   useEffect(() => {
     if (!profile) return;
-    const allowedSections = ["الرئيسية","الأجهزة","منيو بيبو","الجلسات","سجل حسابات المشروبات","المبيعات","جرد التلاجة","المصروفات","الخزنة والتقارير", ...(profile.role === "owner" ? ["الموظفين","النسخ الاحتياطي"] : [])];
+    const allowedSections = ["الرئيسية","الأجهزة","منيو بيبو","الجلسات","سجل حسابات المشروبات","المبيعات","جرد التلاجة","المصروفات","الخزنة والتقارير", ...(profile.role === "owner" ? ["الموظفين","النسخ الاحتياطي","إدارة المراقبة"] : [])];
     if (!allowedSections.includes(activeSection)) setActiveSection("الرئيسية");
     else localStorage.setItem("bebo_active_section", activeSection);
   }, [profile, activeSection]);
@@ -1631,7 +1632,7 @@ export default function App() {
   }
 
   if (profile) {
-    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"سجل حسابات المشروبات",icon:Receipt},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},...(isOwner?[{name:"الموظفين",icon:Users},{name:"النسخ الاحتياطي",icon:ShieldCheck}]:[])];
+    const sections = [{name:"الرئيسية",icon:LayoutDashboard},{name:"الأجهزة",icon:Monitor},{name:"منيو بيبو",icon:ShoppingCart},{name:"الجلسات",icon:Timer},{name:"سجل حسابات المشروبات",icon:Receipt},{name:"المبيعات",icon:ShoppingCart},{name:"جرد التلاجة",icon:ShoppingCart},{name:"المصروفات",icon:Receipt},{name:"الخزنة والتقارير",icon:Wallet},...(isOwner?[{name:"الموظفين",icon:Users},{name:"النسخ الاحتياطي",icon:ShieldCheck},{name:"إدارة المراقبة",icon:Monitor}]:[])];
     const CurrentIcon = sections.find(x=>x.name===activeSection)?.icon || LayoutDashboard;
     const roomRevenue = cashReportSessions.reduce((sum:number,row:any)=>sum+Number(row.total_charge||0),0);
     const salesAmount = (method:string) => cashReportSales.filter((row:any)=>row.payment_method===method)
@@ -2074,7 +2075,7 @@ export default function App() {
               <tbody>{employees.map((employee:any)=><tr key={employee.id}><td>{employee.full_name}</td><td>{employee.username}</td><td>موظف</td><td><span className={employee.is_active?"employee-active":"employee-inactive"}>{employee.is_active?"نشط":"موقوف"}</span></td><td><div className="employee-actions"><button type="button" onClick={()=>startEditEmployee(employee)}>تعديل / تغيير كلمة المرور</button><button type="button" onClick={()=>toggleEmployee(employee)}>{employee.is_active?"إيقاف":"تفعيل"}</button></div></td></tr>)}</tbody>
             </table></div>}
           </section>
-        </div>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
+        </div>:activeSection==="إدارة المراقبة" && isOwner?<MonitorManagement/>:<div className="coming-panel"><CurrentIcon size={38}/><h2>قسم {activeSection}</h2><p>هنبدأ تجهيز وظائف القسم وربطه بقاعدة البيانات في الخطوة التالية.</p><button onClick={()=>setActiveSection("الرئيسية")}>الرجوع للرئيسية</button></div>}
         <footer className="dashboard-footer">BeBo PlayStation © 2026 <span>نسخة الإدارة</span></footer>
         {(() => {
           const expiredDevice = !pendingInvoice ? devices.find((d:any) =>
