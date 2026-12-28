@@ -1,0 +1,382 @@
+.monitor-management {
+  display: grid;
+  gap: 18px;
+}
+.monitor-intro {
+  align-items: center;
+}
+.monitor-owner-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  color: #b8a2ff;
+  background: rgba(139, 92, 246, .12);
+  border: 1px solid rgba(167, 139, 250, .24);
+  border-radius: 999px;
+  padding: 9px 13px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.monitor-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.monitor-summary-card {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 17px;
+  border: 1px solid rgba(148, 163, 184, .16);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgba(30, 35, 54, .88), rgba(17, 22, 36, .92));
+}
+.monitor-summary-icon {
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 13px;
+  color: #c4b5fd;
+  background: rgba(139, 92, 246, .14);
+}
+.monitor-summary-icon.is-active {
+  color: #86efac;
+  background: rgba(34, 197, 94, .12);
+}
+.monitor-summary-card small,
+.monitor-summary-card strong {
+  display: block;
+}
+.monitor-summary-card small {
+  color: #a5adbf;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+.monitor-summary-card strong {
+  color: #f8fafc;
+  font-size: 23px;
+  font-weight: 900;
+}
+.monitor-notice {
+  margin: 0;
+}
+.monitor-invite-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(250px, .85fr);
+  gap: 20px;
+  align-items: stretch;
+  padding: 22px;
+  border: 1px solid rgba(148, 163, 184, .17);
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(29, 34, 55, .94), rgba(17, 22, 36, .96));
+}
+.monitor-invite-copy {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+}
+.monitor-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #bba8ff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: .04em;
+}
+.monitor-invite-copy h3 {
+  color: #f8fafc;
+  font-size: 20px;
+  margin: 12px 0 8px;
+}
+.monitor-invite-copy p {
+  max-width: 550px;
+  color: #aeb7c9;
+  line-height: 1.8;
+  font-size: 13px;
+  margin: 0 0 18px;
+}
+.monitor-primary-button,
+.monitor-copy-button,
+.monitor-refresh-button,
+.monitor-revoke-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 11px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  transition: transform .18s ease, opacity .18s ease, background .18s ease;
+}
+.monitor-primary-button {
+  padding: 12px 17px;
+  color: #fff;
+  background: linear-gradient(120deg, #7651d7, #5b45b5);
+  box-shadow: 0 8px 22px rgba(91, 69, 181, .22);
+}
+.monitor-primary-button:hover:not(:disabled),
+.monitor-copy-button:hover:not(:disabled),
+.monitor-refresh-button:hover:not(:disabled),
+.monitor-revoke-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.monitor-primary-button:disabled,
+.monitor-copy-button:disabled,
+.monitor-refresh-button:disabled,
+.monitor-revoke-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.monitor-code-box {
+  min-height: 178px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 16px;
+  border: 1px dashed rgba(167, 139, 250, .35);
+  border-radius: 16px;
+  background: rgba(8, 12, 25, .56);
+}
+.monitor-code-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 9px;
+  color: #8d97ad;
+  text-align: center;
+}
+.monitor-code-empty > span {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: #b7a2ff;
+  background: rgba(139, 92, 246, .13);
+}
+.monitor-code-empty strong {
+  color: #e2e8f0;
+  font-size: 14px;
+}
+.monitor-code-empty small {
+  font-size: 11px;
+}
+.monitor-code-label {
+  color: #abb4c7;
+  font-size: 12px;
+  font-weight: 700;
+}
+.monitor-code {
+  color: #fff;
+  font-size: clamp(32px, 4vw, 42px);
+  letter-spacing: .16em;
+  font-variant-numeric: tabular-nums;
+  margin: 9px 0 13px;
+}
+.monitor-code.expired {
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+.monitor-code-footer {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.monitor-expiry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #86efac;
+  font-size: 12px;
+  font-weight: 800;
+}
+.monitor-expiry.expired {
+  color: #fca5a5;
+}
+.monitor-copy-button,
+.monitor-refresh-button {
+  padding: 9px 12px;
+  color: #e9e5ff;
+  background: rgba(139, 92, 246, .17);
+  border: 1px solid rgba(167, 139, 250, .22);
+}
+.monitor-devices-panel {
+  padding: 19px;
+  border: 1px solid rgba(148, 163, 184, .16);
+  border-radius: 18px;
+  background: rgba(17, 22, 36, .74);
+}
+.monitor-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+.monitor-panel-heading h3 {
+  color: #f8fafc;
+  font-size: 17px;
+  margin: 0 0 5px;
+}
+.monitor-panel-heading p {
+  color: #9ca8bd;
+  font-size: 12px;
+  margin: 0;
+}
+.monitor-device-list {
+  display: grid;
+  gap: 10px;
+}
+.monitor-device-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(148, 163, 184, .13);
+  border-radius: 14px;
+  background: rgba(29, 35, 53, .63);
+}
+.monitor-device-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: #c4b5fd;
+  background: rgba(139, 92, 246, .14);
+  border-radius: 13px;
+}
+.monitor-device-details {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.monitor-device-details > strong {
+  color: #f8fafc;
+  font-size: 14px;
+}
+.monitor-device-details > small {
+  color: #9aa5ba;
+  font-size: 11px;
+}
+.monitor-device-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 800;
+}
+.monitor-device-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.monitor-device-status.active {
+  color: #86efac;
+}
+.monitor-device-status.revoked {
+  color: #fca5a5;
+}
+.monitor-revoke-button {
+  flex: 0 0 auto;
+  padding: 9px 12px;
+  color: #fecaca;
+  background: rgba(220, 38, 38, .12);
+  border: 1px solid rgba(248, 113, 113, .18);
+}
+.monitor-revoked-label {
+  flex: 0 0 auto;
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 800;
+}
+.monitor-empty-state {
+  min-height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 9px;
+  border: 1px dashed rgba(148, 163, 184, .18);
+  border-radius: 14px;
+  color: #aab5c8;
+  text-align: center;
+  padding: 20px;
+  font-size: 13px;
+}
+.monitor-empty-state svg {
+  color: #bba8ff;
+}
+.monitor-empty-state strong {
+  color: #e2e8f0;
+}
+.monitor-empty-state span {
+  max-width: 480px;
+  line-height: 1.7;
+  font-size: 12px;
+}
+.monitor-security-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 13px;
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, .08);
+  border: 1px solid rgba(52, 211, 153, .15);
+}
+.monitor-security-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.monitor-security-note p {
+  margin: 0;
+  color: #b8c5d5;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.monitor-spin {
+  animation: monitor-spin 1s linear infinite;
+}
+@keyframes monitor-spin {
+  to { transform: rotate(360deg); }
+}
+@media (max-width: 760px) {
+  .monitor-summary-grid {
+    grid-template-columns: 1fr;
+  }
+  .monitor-invite-panel {
+    grid-template-columns: 1fr;
+    padding: 17px;
+  }
+  .monitor-device-card {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .monitor-device-details {
+    min-width: calc(100% - 60px);
+  }
+  .monitor-revoke-button,
+  .monitor-revoked-label {
+    margin-right: 58px;
+  }
+  .monitor-intro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
